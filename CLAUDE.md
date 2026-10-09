@@ -1,0 +1,35 @@
+@AGENTS.md
+
+# 프로젝트 개요
+
+회사에서 만들 서비스를 미리 셋팅/검증해보는 프로토타입 저장소. 동작 테스트 후 내부망으로 이관 예정.
+자세한 배경은 [docs/project-context.md](docs/project-context.md) 참고.
+
+# 스택
+
+- Next.js 16.3.0 (App Router), React 19, TypeScript, Tailwind CSS v4, ESLint
+- `src/app` 디렉토리 구조, import alias `@/*` (`src/*`)
+- 이 Next.js 버전은 기존에 알던 것과 API/구조가 다를 수 있음 — 코드 작성 전
+  `node_modules/next/dist/docs/`의 관련 가이드를 확인할 것 (AGENTS.md 참고)
+
+# 코딩 스타일
+
+- 과도하게 축약된 코드를 지양할 것. 한 줄에 몰아 쓰는 삼항연산자 체인, 축약 변수명 대신
+  사람이 읽는다고 생각하고 이름과 로직을 풀어서 작성한다.
+- 새 화면/컴포넌트는 `src/app/<route>/page.tsx` + 필요 시 `src/components/`에 재사용 조각으로 분리.
+
+# 폴더
+
+- `docs/` — 참고 자료(기획서, 캡처, 명세 등)를 모아두는 곳
+- `src/app/charge/page.tsx` — 포인트 충전 샘플 화면 (H.Point 참고, 실제 결제 로직 없음).
+  자세한 화면 구성은 [docs/project-context.md](docs/project-context.md) 참고
+- `src/components/accordion-card.tsx` — 충전방법 카드들의 공용 아코디언 UI
+- `src/components/charge-confirm-popup.tsx` — 충전하기 클릭 시 뜨는 결제 팝업 자리표시(placeholder).
+  실제 결제 팝업으로 교체 예정
+- `src/app/etc/toss-gate/page.tsx` — java-goods-legacy의 billingAuth.jsp를 옮긴 화면.
+  버튼을 누르면 Toss 빌링 인증창을 엽니다 (자동 호출은 브라우저 정책에 막혀 버튼 방식으로 변경).
+  자세한 내용은 [docs/project-context.md](docs/project-context.md) 참고
+- `src/app/etc/autoPay-invite/page.tsx`, `src/app/pay/registerAccount/page.tsx` — H.Point 결제충전
+  연동 가이드의 H.Point 쪽 웹뷰 화면(화면만 있는 샘플). 계열사 주문서는 외부 계열사가 개발하는
+  화면이고 이 저장소가 H.Point 쪽 실제 구현이다.
+  자세한 내용은 [docs/hpoint-charge-integration-guide.md](docs/hpoint-charge-integration-guide.md) 참고
