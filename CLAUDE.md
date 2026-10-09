@@ -29,7 +29,8 @@
 - `src/app/etc/toss-gate/page.tsx` — java-goods-legacy의 billingAuth.jsp를 옮긴 화면.
   버튼을 누르면 Toss 빌링 인증창을 엽니다 (자동 호출은 브라우저 정책에 막혀 버튼 방식으로 변경).
   자세한 내용은 [docs/project-context.md](docs/project-context.md) 참고
-- `src/app/etc/autoPay-invite/page.tsx`, `src/app/pay/registerAccount/page.tsx` — H.Point 결제충전
+- `src/app/etc/autoPay-invite/page.tsx`, `src/app/pay/registerAccount/page.tsx`,
+  `src/app/pay/rechargePay/page.tsx` — H.Point 결제충전
   연동 가이드의 H.Point 쪽 웹뷰 화면(화면만 있는 샘플). 계열사 주문서는 외부 계열사가 개발하는
   화면이고 이 저장소가 H.Point 쪽 실제 구현이다.
   자세한 내용은 [docs/hpoint-charge-integration-guide.md](docs/hpoint-charge-integration-guide.md) 참고
