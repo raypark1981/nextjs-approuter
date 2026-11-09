@@ -22,6 +22,7 @@
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Script from "next/script";
+import { pickFlowParams } from "@/lib/register-account-flow";
 
 // Toss Payments v2 SDK가 <script> 로드 후 전역(window)에 심어주는 함수입니다.
 // SDK 자체가 타입 정의를 안 주는 순수 스크립트라서, 우리가 쓰는 부분만 최소한으로 타입을 달아둡니다.
@@ -146,7 +147,12 @@ function TossGateContent() {
 
       // 같은 origin(window.location.origin)의 착지 페이지로 보냅니다.
       // mcustNo는 그 페이지가 자바로 다시 넘겨줄 때 그대로 이어붙일 값입니다.
-      const billingAuthResultUrl = `${window.location.origin}${TOSS_RESULT_LANDING_PATH}?mcustNo=${encodeURIComponent(mcustNo)}`;
+      // 계좌 등록 흐름에서 넘어온 값(ptcoOrigin, clientEnv 등)도 같이 이어 붙여야, 인증이 끝난 착지 페이지가
+      // 원래 화면(registerAccount)으로 돌아갈 때 그 값들을 잃지 않습니다.
+      // 예약충전 화면에서 시작했다면(rsvChrgYn=Y) 그 값도 같이 가서, 착지 페이지가 자바 계좌 등록 API 에 전달합니다.
+      const billingAuthResultParams = pickFlowParams(searchParams);
+      billingAuthResultParams.set("mcustNo", mcustNo);
+      const billingAuthResultUrl = `${window.location.origin}${TOSS_RESULT_LANDING_PATH}?${billingAuthResultParams.toString()}`;
 
       // billingAuth.jsp의 payment.requestBillingAuth(...) 호출부와 동일합니다.
       // requestBillingAuth는 Promise를 리턴하고, 사용자가 인증창을 취소하면

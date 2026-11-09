@@ -79,9 +79,22 @@ H.Point가 계열사에 제공하는 "결제충전 연동 가이드"에서, **H.
 - `src/app/etc/autoPay-invite/page.tsx` — 자동충전결제 앱 설치 게이트 페이지. PC는 QR(자리표시),
   모바일은 앱스토어 링크 버튼. PC/모바일은 화면 폭이 아니라 User-Agent로 구분합니다 (화면만 있는 샘플).
 - `src/app/pay/registerAccount/page.tsx` — 충전 계좌 관리 + "+ 계좌 등록하기" → 토스페이먼츠 게이트 화면.
-  게이트 열기/취소만 동작하고, 계좌 목록은 샘플 데이터이며 [확인] 버튼들은 아직 동작이 없습니다.
+  게이트 열기/취소가 동작하고, 계좌 목록은 샘플 데이터입니다. 게이트의 ⑩ [확인]은 `location.href`로 같은 창에서
+  `/etc/toss-gate`로 이동하고, 토스 인증이 끝나면 `/etc/toss-gate/direct-result`가 `?registerResult=SUCCESS|FAIL`을
+  붙여 이 화면으로 돌아옵니다 (돌아오면 안내 문구와 "방금 등록" 샘플 계좌 한 줄이 보임). 이동하는 동안
+  `ptcdId/ptcoChId/clientEnv/ptcoOrigin`을 URL로 이어 붙이고, 돌아갈 주소는 파라미터로 받지 않고
+  `src/lib/register-account-flow.ts`에 고정합니다 (open redirect 방지). ⑦ [확인]은 제휴사 창(window.opener)에게
+  postMessage로 결과(HPOINT_RESULT)를 보내고 창을 닫습니다.
 - `src/app/pay/rechargePay/page.tsx` — 충전 화면(case2 충전결제). 키패드/빠른 금액으로 금액을 입력하고,
   충전 가능 금액을 넘으면 안내가 나오며, [충전하기]를 누르면 유의사항 팝업이 뜹니다. 충전 한도/잔액/계좌는
-  샘플이고 팝업 이후의 인증 단계(QR/푸시)는 아직 없습니다.
+  샘플입니다. ④ [?]가 유의사항 팝업을 열고, ⑬ [충전하기]는 자바 더미 API로 앱 푸시를 보낸 뒤 `/pay/rechargeAuth`로 이동합니다.
 - `src/components/hpoint-webview-frame.tsx` — 위 화면들의 공통 틀 (H.Point 로고 헤더, 폭 최대 500px 중앙 정렬).
 - `src/components/bank-logo.tsx` — 은행 로고 자리(색깔 동그라미+글자). 충전 계좌 관리와 충전 화면이 같이 씁니다.
+- `src/app/etc/postmessage-lab/page.tsx` — postMessage 실험 화면. 제휴사(localhost:3001) `/order`의 실험 패널에서
+  팝업으로 열어 PING/PONG, 틀린 targetOrigin, 허용되지 않은 origin 차단 등을 눈으로 확인합니다.
+- `src/lib/partner-message.ts` — 제휴사와 주고받는 메시지 규칙(봉투 모양, 타입, 허용 origin 목록, 검증, 보내기 함수).
+  제휴사 쪽 사본은 nextjs-sample의 `lib/hpointMessage.ts`.
+  규칙과 실험 순서는 [postmessage-guide.md](postmessage-guide.md)에 있습니다.
+- `src/app/pay/rechargeAuth/page.tsx` — 충전 인증 화면(QR + 남은 시간 타이머 + [인증 다시 보내기]/[인증 완료]).
+  2초 간격으로 자바 더미 API(`chargeAuthStatus`)를 폴링해 앱 인증 완료를 확인합니다. API 호출은 `src/lib/charge-auth-api.ts`.
+  설명은 [hpoint-charge-integration-guide.md](hpoint-charge-integration-guide.md)의 "충전 인증 화면".

@@ -27,6 +27,8 @@ const BILLING_AUTH_RESULT_PATH = "/mmall/pe/pea/billingAuthResult.nhd";
 // Toss가 successUrl/failUrl에 붙여서 돌려주는 값 + 우리가 앞 페이지에서 실어보낸 mcustNo 중,
 // 자바 결과 페이지(billingAuthResultPage)로 그대로 이어서 넘겨줄 파라미터 목록입니다.
 const FORWARDED_PARAM_NAMES = [
+  // 예약충전 화면에서 시작한 계좌 등록이면 "Y" (자바가 자동충전 1/2순위를 밀어내지 않고 계좌만 등록)
+  "rsvChrgYn",
   "authKey",
   "customerKey",
   "code",

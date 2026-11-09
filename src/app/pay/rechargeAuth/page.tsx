@@ -1,0 +1,380 @@
+"use client";
+// [클라이언트 컴포넌트] 충전 인증 화면 ("h.point 앱 알림 또는 QR 스캔으로 인증을 진행해주세요").
+//
+// 충전 화면(/pay/rechargePay)에서 [충전하기]를 누르면 서버가 앱 푸시를 (가상으로) 보내고,
+// 이 화면으로 넘어옵니다. (설계도 13번 → 16번 화면)
+// 이 화면은 서버(자바 API)에 인증 상태를 2초 간격으로 물어봐서(폴링) 앱에서 인증이 끝났는지 확인합니다.
+// 서버는 인증 시작 후 3분 안에 이 고객의 간편인증 이력(CU_SIMP_CERT_HIS)이 생겼는지로 완료를 판단합니다.
+//   - PENDING  : 앱 인증 대기. 남은 시간 타이머가 줄어듭니다.
+//   - APPROVED : 앱에서 인증 완료 → "인증이 완료되었어요" 화면 (자동으로 넘어감)
+//   - EXPIRED  : 시간이 지남 → [인증 다시 보내기]로 새 푸시를 보냅니다.
+// [인증 완료] 버튼은 "자동으로 인증 처리가 안 될 경우" 사용자가 직접 지금 상태를 한 번 더 확인하는 버튼입니다.
+//
+// URL 파라미터: authId(인증 요청번호), chargeAmt/acntSeq([인증 다시 보내기]에 필요),
+//               ptcoOrigin 등 제휴사가 붙여 준 값(그대로 이어 붙임). 정의는 src/lib/charge-auth-api.ts 참고.
+//
+// 인증이 끝난 뒤의 실제 충전 처리는 아직 없습니다. 지금은 "인증 완료" 화면에서 [확인]을 누르면
+// 제휴사 창에 결과(recharge/SUCCESS)를 postMessage로 전달하고 창을 닫습니다. (docs/postmessage-guide.md)
+
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import HpointWebviewFrame from "@/components/hpoint-webview-frame";
+import PlaceholderQrCode from "@/components/placeholder-qr-code";
+import { isDevelopmentAppEnv } from "@/lib/app-hosts";
+import {
+  ACNT_SEQ_PARAM,
+  AUTH_ID_PARAM,
+  CHARGE_AMOUNT_PARAM,
+  PUSH_YN_PARAM,
+  TEST_MCUST_NO,
+  approveChargeAuthForTest,
+  getChargeAuthStatus,
+  type ChargeAuthStatusResult,
+} from "@/lib/charge-auth-api";
+import { useRequestChargeAuth } from "@/features/pay/rechargePay/hook/useRechargePay";
+import { describeSendFailReason, sendResultAndClose } from "@/lib/partner-message";
+
+// 인증 상태를 서버에 물어보는 간격 (자동충전 ON 폴링과 같은 2초)
+const POLL_INTERVAL_MS = 2000;
+// 폴링이 이만큼 연달아 실패하면 서버에 문제가 있다고 보고 멈춥니다. (한 번 삐끗한 건 다음 폴링에서 회복)
+const MAX_POLL_FAILURES = 3;
+
+// CHECKING: 첫 상태를 아직 못 받음 / WAITING: 앱 인증 대기 / APPROVED: 승인됨 / EXPIRED: 시간 만료 / ERROR: 서버 오류
+type AuthPhase = "CHECKING" | "WAITING" | "APPROVED" | "EXPIRED" | "ERROR";
+
+// 남은 초를 "03:44" 모양으로 바꿉니다.
+function formatRemainTime(remainSec: number): string {
+  const minutes = Math.floor(remainSec / 60);
+  const seconds = remainSec % 60;
+
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+export default function RechargeAuthPage() {
+  // useSearchParams는 Suspense 경계 안에서 써야 합니다 (다른 화면들과 같은 방식)
+  return (
+    <Suspense>
+      <RechargeAuthContent />
+    </Suspense>
+  );
+}
+
+function RechargeAuthContent() {
+  const router = useRouter();
+  const requestChargeAuthMutation = useRequestChargeAuth();
+  const searchParams = useSearchParams();
+
+  // [클라이언트 state] 지금 확인하고 있는 인증 요청번호. [인증 다시 보내기]를 하면 새 번호로 바뀝니다.
+  // 처음 값만 URL에서 읽고, 이후에는 이 state가 기준입니다.
+  const [authId, setAuthId] = useState<string | null>(() => searchParams.get(AUTH_ID_PARAM));
+  const [authPhase, setAuthPhase] = useState<AuthPhase>(authId === null ? "ERROR" : "CHECKING");
+
+  // [클라이언트 state] 인증이 만료되는 시각(밀리초)과 "지금" 시각. 1초마다 지금 시각을 갱신해서 남은 시간을 줄입니다.
+  // (렌더링 중에 Date.now()를 부르면 안 되어서, 지금 시각도 state로 들고 있습니다)
+  const [expiresAtMs, setExpiresAtMs] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState(0);
+
+  // [클라이언트 state] 화면에 보여줄 안내 문구 / 버튼 요청이 진행 중인지(중복 클릭 방지)
+  // 앱 푸시를 못 보냈으면(pushYn=N) 처음부터 QR 인증을 안내합니다.
+  const [noticeMessage, setNoticeMessage] = useState(() => {
+    if (authId === null) {
+      return "인증 요청번호가 없어요. 충전 화면에서 다시 시작해주세요.";
+    }
+
+    return searchParams.get(PUSH_YN_PARAM) === "N"
+      ? "앱 알림을 보내지 못했어요. QR 코드로 인증해주세요."
+      : "";
+  });
+  const [isBusy, setIsBusy] = useState(false);
+
+  // 폴링이 연달아 실패한 횟수. 화면에 안 보이는 값이라 state가 아니라 ref로 둡니다.
+  const pollFailureCountRef = useRef(0);
+
+  // 서버가 알려 준 상태를 화면 state에 반영합니다. (폴링과 [인증 완료] 버튼이 같이 씁니다)
+  function applyStatus(statusResult: ChargeAuthStatusResult) {
+    pollFailureCountRef.current = 0;
+
+    if (statusResult.status === "APPROVED") {
+      setAuthPhase("APPROVED");
+      setNoticeMessage("");
+      return;
+    }
+
+    if (statusResult.status === "EXPIRED") {
+      // 1초 타이머가 멈춘 상태라 마지막 표시가 00:01에 머물 수 있어서, 남은 시간을 0으로 맞춰 둡니다.
+      const expiredMs = Date.now();
+      setNowMs(expiredMs);
+      setExpiresAtMs(expiredMs);
+      setAuthPhase("EXPIRED");
+      setNoticeMessage("인증 시간이 지났어요. [인증 다시 보내기]를 눌러주세요.");
+      return;
+    }
+
+    const currentMs = Date.now();
+    setNowMs(currentMs);
+    setExpiresAtMs(currentMs + statusResult.remainSec * 1000);
+    setAuthPhase("WAITING");
+  }
+
+  // [클라이언트 폴링] 인증 대기 중에는 2초마다 서버에 인증 상태를 물어봅니다.
+  // 승인/만료/오류로 바뀌거나 화면을 떠나면 타이머를 멈추고, 늦게 도착한 응답이 state를 덮어쓰지 않게 막습니다.
+  const isPolling = authPhase === "CHECKING" || authPhase === "WAITING";
+
+  useEffect(() => {
+    if (authId === null || !isPolling) {
+      return;
+    }
+
+    let isCancelled = false;
+    const abortController = new AbortController();
+
+    async function checkStatus() {
+      try {
+        const statusResult = await getChargeAuthStatus(authId as string, abortController.signal);
+
+        if (isCancelled) {
+          return;
+        }
+
+        applyStatus(statusResult);
+      } catch (error) {
+        if (isCancelled) {
+          return;
+        }
+
+        pollFailureCountRef.current += 1;
+        console.error("[클라이언트] 충전 인증 상태 확인 실패", error);
+
+        if (pollFailureCountRef.current >= MAX_POLL_FAILURES) {
+          setAuthPhase("ERROR");
+          setNoticeMessage(
+            error instanceof Error ? error.message : "인증 상태를 확인하지 못했어요. 다시 시도해주세요.",
+          );
+        }
+      }
+    }
+
+    checkStatus();
+    const pollTimerId = setInterval(checkStatus, POLL_INTERVAL_MS);
+
+    return () => {
+      isCancelled = true;
+      abortController.abort();
+      clearInterval(pollTimerId);
+    };
+  }, [authId, isPolling]);
+
+  // [클라이언트 타이머] 인증 대기 중에는 1초마다 "지금 시각"을 갱신해서 남은 시간이 줄어들게 합니다.
+  useEffect(() => {
+    if (authPhase !== "WAITING") {
+      return;
+    }
+
+    const tickTimerId = setInterval(() => setNowMs(Date.now()), 1000);
+
+    return () => clearInterval(tickTimerId);
+  }, [authPhase]);
+
+  const remainSec =
+    expiresAtMs === null ? null : Math.max(0, Math.ceil((expiresAtMs - nowMs) / 1000));
+
+  // [클라이언트 함수] [인증 완료] 클릭 → 지금 상태를 한 번 더 확인
+  // 앱에서 승인했는데 아직 폴링이 못 따라잡았을 때 눌러 보는 버튼입니다.
+  async function handleCheckNow() {
+    if (authId === null) {
+      return;
+    }
+
+    setIsBusy(true);
+    setNoticeMessage("");
+
+    try {
+      const statusResult = await getChargeAuthStatus(authId);
+      applyStatus(statusResult);
+
+      if (statusResult.status === "PENDING") {
+        setNoticeMessage("아직 앱에서 인증이 확인되지 않았어요. 앱 알림을 확인해주세요.");
+      }
+    } catch (error) {
+      console.error("[클라이언트] 충전 인증 상태 확인 실패", error);
+      setNoticeMessage(error instanceof Error ? error.message : "인증 상태를 확인하지 못했어요.");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  // [클라이언트 함수] [인증 다시 보내기] 클릭 → 새 인증 요청(앱 푸시 재발송) 후 새 요청번호로 다시 폴링
+  async function handleResend() {
+    const chargeAmount = Number(searchParams.get(CHARGE_AMOUNT_PARAM));
+
+    const acntSeq = Number(searchParams.get(ACNT_SEQ_PARAM));
+
+    if (!Number.isInteger(chargeAmount) || chargeAmount <= 0 || !Number.isInteger(acntSeq) || acntSeq <= 0) {
+      setNoticeMessage("충전 금액이나 연동계좌를 알 수 없어요. 충전 화면에서 다시 시작해주세요.");
+      return;
+    }
+
+    setIsBusy(true);
+    setNoticeMessage("");
+
+    try {
+      const authResult = await requestChargeAuthMutation.mutateAsync({
+        mcustNo: TEST_MCUST_NO,
+        chargeAmount,
+        acntSeq,
+      });
+
+      // 새 요청번호를 주소에도 반영해서, 새로고침해도 새 인증 요청을 이어서 확인하게 합니다.
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.set(AUTH_ID_PARAM, authResult.authId);
+      router.replace(`?${nextParams.toString()}`);
+
+      const currentMs = Date.now();
+      setNowMs(currentMs);
+      setExpiresAtMs(currentMs + authResult.remainSec * 1000);
+      pollFailureCountRef.current = 0;
+      setAuthId(authResult.authId);
+      setAuthPhase("WAITING");
+      setNoticeMessage(
+        authResult.pushYn === "N" ? "앱 알림을 보내지 못했어요. QR 코드로 인증해주세요." : "앱 알림을 다시 보냈어요.",
+      );
+    } catch (error) {
+      console.error("[클라이언트] 충전 인증 재요청 실패", error);
+      setNoticeMessage(error instanceof Error ? error.message : "인증 요청 중 오류가 발생했어요.");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  // [클라이언트 함수] [개발용] 앱 인증 없이 승인 처리 (개발 전용 버튼)
+  async function handleApproveForTest() {
+    if (authId === null) {
+      return;
+    }
+
+    setIsBusy(true);
+
+    try {
+      applyStatus(await approveChargeAuthForTest(authId));
+    } catch (error) {
+      console.error("[클라이언트] 충전 인증 승인(테스트) 실패", error);
+      setNoticeMessage(error instanceof Error ? error.message : "승인 처리에 실패했어요.");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  // [클라이언트 함수] 인증 완료 화면의 [확인] 클릭 → 결과를 제휴사에 postMessage로 전달하고 창을 닫습니다.
+  function handleConfirmDone() {
+    const partnerOrigin = searchParams.get("ptcoOrigin");
+    const chargeAmount = Number(searchParams.get(CHARGE_AMOUNT_PARAM));
+
+    const sendResult = sendResultAndClose(
+      { action: "recharge", result: "SUCCESS", data: { chargeAmount } },
+      partnerOrigin,
+    );
+
+    if (!sendResult.ok) {
+      // 직접 접속했거나 허용되지 않은 ptcoOrigin이면 전달하지 못합니다. 조용히 아무 일도 안 일어나면 헷갈리니 안내합니다.
+      setNoticeMessage(describeSendFailReason(sendResult.reason));
+    }
+  }
+
+  // 인증이 끝났으면(승인) 안내 화면으로 바꿔 보여줍니다.
+  if (authPhase === "APPROVED") {
+    return (
+      <HpointWebviewFrame>
+        <section className="mt-24 text-center">
+          <h1 className="text-xl font-bold leading-8 text-zinc-900">인증이 완료되었어요</h1>
+          <p className="mt-3 text-sm leading-6 text-zinc-500">
+            H.Point 앱에서 충전 인증이 확인되었어요.
+            <br />
+            (인증 이후의 실제 충전 처리는 아직 만들지 않았어요.)
+          </p>
+        </section>
+
+        {noticeMessage && <p className="mt-auto pt-4 text-center text-xs text-red-500">{noticeMessage}</p>}
+        <button
+          type="button"
+          onClick={handleConfirmDone}
+          className={`${noticeMessage ? "mt-2" : "mt-auto"} w-full rounded-md bg-indigo-600 py-4 text-base font-semibold text-white`}
+        >
+          확인
+        </button>
+      </HpointWebviewFrame>
+    );
+  }
+
+  const isExpiredOrError = authPhase === "EXPIRED" || authPhase === "ERROR";
+
+  return (
+    <HpointWebviewFrame>
+      <section className="mt-6 text-center">
+        <h1 className="text-xl font-bold leading-8 text-zinc-900">
+          h.point 앱 알림 또는 QR 스캔으로
+          <br />
+          인증을 진행해주세요
+        </h1>
+        <p className="mt-3 text-sm leading-6 text-zinc-500">
+          자동으로 인증 처리가 안될 경우
+          <br />
+          아래의 <strong className="text-zinc-900">&lsquo;인증완료&rsquo;</strong> 버튼을 눌러주세요.
+        </p>
+      </section>
+
+      <section className="mt-8 flex flex-col items-center">
+        <div className={`rounded-xl border border-zinc-200 bg-white p-4 ${isExpiredOrError ? "opacity-30" : ""}`}>
+          <PlaceholderQrCode />
+        </div>
+        <p
+          aria-label="인증 남은 시간"
+          className={`mt-4 text-sm font-semibold ${isExpiredOrError ? "text-red-500" : "text-indigo-600"}`}
+        >
+          {remainSec === null ? "--:--" : formatRemainTime(remainSec)}
+        </p>
+      </section>
+
+      <p className="mt-3 min-h-5 text-center text-xs text-red-500">{noticeMessage}</p>
+
+      <div className="mt-3 flex gap-3">
+        <button
+          type="button"
+          onClick={handleResend}
+          disabled={isBusy}
+          className="flex-1 rounded-md border border-zinc-300 py-4 text-base font-semibold text-zinc-700 disabled:opacity-50"
+        >
+          인증 다시 보내기
+        </button>
+        <button
+          type="button"
+          onClick={handleCheckNow}
+          disabled={isBusy || isExpiredOrError}
+          className="flex-1 rounded-md bg-indigo-600 py-4 text-base font-semibold text-white disabled:bg-zinc-300"
+        >
+          인증 완료
+        </button>
+      </div>
+
+      {/* 개발 환경(local/dev)에서만 보이는 테스트 버튼: 실제 앱이 없으니 "앱에서 승인한 것"처럼 서버 상태를 바꿉니다. */}
+      {isDevelopmentAppEnv && authPhase === "WAITING" && (
+        <button
+          type="button"
+          onClick={handleApproveForTest}
+          disabled={isBusy}
+          className="mt-3 w-full rounded-md border border-dashed border-zinc-400 py-2 text-xs text-zinc-500 disabled:opacity-50"
+        >
+          [개발용] 앱 인증 없이 승인 처리
+        </button>
+      )}
+
+      <section className="mt-8 text-xs leading-5 text-zinc-500">
+        <p className="font-semibold text-zinc-700">Push 알림이 오지 않을 경우, 아래 내용을 확인해주세요.</p>
+        <ul className="mt-2 list-disc space-y-1 pl-4">
+          <li>휴대폰 설정에서 hpoint 알림을 &lsquo;허용&rsquo;으로 등록해주세요.</li>
+          <li>h.point 앱 &gt; 설정 &gt; 알림 &gt; push 알림을 해제 후 재동의해주세요.</li>
+          <li>h.point 앱 push 알림함에서 발송된 요청을 확인해주세요.</li>
+        </ul>
+      </section>
+    </HpointWebviewFrame>
+  );
+}

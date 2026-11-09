@@ -34,3 +34,15 @@
   연동 가이드의 H.Point 쪽 웹뷰 화면(화면만 있는 샘플). 계열사 주문서는 외부 계열사가 개발하는
   화면이고 이 저장소가 H.Point 쪽 실제 구현이다.
   자세한 내용은 [docs/hpoint-charge-integration-guide.md](docs/hpoint-charge-integration-guide.md) 참고
+- `src/app/etc/postmessage-lab/page.tsx`, `src/lib/partner-message.ts` — 제휴사(localhost:3001)와
+  `window.postMessage`로 대화하는 규칙과 실험 화면. 받는 쪽은 항상 `event.origin`을 허용 목록과 대조하고,
+  보내는 쪽은 `targetOrigin`을 `"*"` 없이 정확히 적는다.
+  자세한 내용은 [docs/postmessage-guide.md](docs/postmessage-guide.md) 참고
+- `src/app/pay/rechargeAuth/page.tsx`, `src/lib/charge-auth-api.ts` — 충전하기 후 앱 푸시/QR 인증 화면과 그 API 호출
+  (자바 더미 API `/mmall/pe/peb/chargeAuth*.nhd`, 2초 폴링). 자세한 내용은
+  [docs/hpoint-charge-integration-guide.md](docs/hpoint-charge-integration-guide.md)의 "충전 인증 화면" 참고
+- `src/features/pay/rechargePay/` — 충전 화면의 API 호출을 회사 프로젝트 구조(`services` / `hook` / `types`)로 모은 곳.
+  `services/rechargePayApi.ts`(queryOptions + 호출 함수), `hook/useRechargePay.ts`(`useChargeInit`, `useRequestChargeAuth`),
+  `types/index.ts`. 서버 호출은 `src/lib/api/apiClient.ts`를 거치고, TanStack Query는 `src/components/query-provider.tsx`가
+  앱 전체에 붙인다. 자바 더미 API `/mmall/pe/peb/chargeInit.nhd`(초기 설정값), `chargeAuthPush.nhd`(인증 요청).
+  인증 상태 폴링(`chargeAuthStatus`)은 아직 `src/lib/charge-auth-api.ts`에 남아 있다.

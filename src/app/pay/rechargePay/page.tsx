@@ -6,31 +6,34 @@
 // 호출하면 뜨는 화면입니다. 아래 주석의 ④~⑭ 번호는 가이드 화면 설계에 붙은 번호와 같습니다.
 //
 // 지금은 금액 입력(키패드, 빠른 금액 추가, 지우기), 충전 가능 금액 초과 안내,
-// [충전하기] → 유의사항 팝업 열기/닫기만 동작합니다.
-// 나머지(충전 한도/잔액/계좌 조회, 팝업 [확인] 이후의 인증 단계, URL 파라미터 처리)는 아직 없습니다.
-// 그래서 ptcdId / ptcoChId / clientEnv / ptcoOrigin 파라미터도 지금은 읽지 않습니다.
+// ④ [?] → 유의사항 팝업 열기/닫기, ⑬ [충전하기] → 서버에 인증 요청(앱 푸시 발송) 후
+// 인증 화면(/pay/rechargeAuth)으로 이동이 동작합니다. (설계도 13번: 충전하기 클릭 시 서버에서 APP PUSH 발송 + 16번 화면 이동)
+// 충전 가능 금액/현재 잔액/캠페인 배너/연동계좌/유의사항은 화면이 열릴 때 서버(chargeInit.nhd, 지금은 더미)에서
+// 한 번 받아옵니다. ptcdId / ptcoChId / clientEnv / ptcoOrigin 파라미터는
+// 읽지 않고, 인증 화면으로 이동할 때 그대로 이어 붙이기만 합니다.
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import BankLogo from "@/components/bank-logo";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
-
-// TODO(API): 가이드 화면 설계의 예시 값입니다. 실제로는 회원의 충전 한도/잔액 조회 API 값입니다.
-const CHARGEABLE_AMOUNT = 1998000; // ⑤ 충전 가능 금액
-const CURRENT_BALANCE = 2000; // ⑤ 현재 잔액
+import {
+  ACNT_SEQ_PARAM,
+  AUTH_ID_PARAM,
+  CHARGE_AMOUNT_PARAM,
+  PUSH_YN_PARAM,
+  TEST_MCUST_NO,
+} from "@/lib/charge-auth-api";
+import { useChargeInit, useRequestChargeAuth } from "@/features/pay/rechargePay/hook/useRechargePay";
+import type { ChargeInit } from "@/features/pay/rechargePay/types";
+import { pickFlowParams } from "@/lib/register-account-flow";
 
 // 입력 상한. 충전 가능 금액을 넘으면 ⑨ 안내 문구로 막지만, 숫자가 화면 밖으로 넘치지 않도록 자릿수는 제한합니다.
+// 서버에서 받지 않고 프론트에 고정합니다.
 const MAX_INPUT_AMOUNT = 99999999;
 
-// ⑩ 빠른 금액 추가 버튼 (누른 만큼 현재 금액에 더함).
+// ⑩ 빠른 금액 추가 버튼 (누른 만큼 현재 금액에 더함). 서버에서 받지 않고 프론트에 고정합니다.
 // 설계도 사진에서 읽은 값이라 정확한 금액 구성은 확인이 필요합니다.
-const QUICK_ADD_AMOUNTS = [10000, 50000, 100000, 1000000];
-
-// ⑪ 연동계좌(1순위 계좌) 샘플. TODO(API): 실제로는 충전계좌 조회 API 값입니다.
-const SAMPLE_LINKED_ACCOUNT = {
-  bankName: "우리은행",
-  maskedAccountNumber: "****7392",
-  priority: 1,
-};
+const QUICK_ADD_AMOUNTS = [10000, 30000, 50000, 100000];
 
 // ⑫ 숫자 키패드 (3열 x 4행)
 const KEYPAD_KEYS = [
@@ -46,21 +49,42 @@ function formatNumber(value: number): string {
   return value.toLocaleString("ko-KR");
 }
 
-// 10000 → "+1만", 1000000 → "+100만"
+// 10000 → "+1만", 100000 → "+10만"
 function formatQuickAddLabel(addAmount: number): string {
   return `+${addAmount / 10000}만`;
 }
 
-export default function RechargePayPage() {
+// 인증 화면(QR / 앱 푸시 인증)의 경로. 같은 앱 안의 화면이라 router.push 로 이동합니다.
+const RECHARGE_AUTH_PATH = "/pay/rechargeAuth";
+
+interface RechargePayContentProps {
+  chargeInit: ChargeInit;
+}
+
+function RechargePayContent({ chargeInit }: RechargePayContentProps) {
+  const router = useRouter();
+  const requestChargeAuthMutation = useRequestChargeAuth();
+
+  // 서버가 내려준 초기 설정값을 이 화면에서 쓰는 이름으로 풀어 둡니다.
+  const chargeableAmount = chargeInit.chrgAvalPnt; // ⑤ 충전 가능 금액
+  const currentBalance = chargeInit.avalPnt; // ⑤ 현재 잔액
+  const linkedAccount = chargeInit.linkedAcnt; // ⑪ 연동계좌(1순위 계좌). 없으면 null
+  const campaignList = chargeInit.campaignList ?? []; // ⑥ 캠페인 배너 (여러 건이면 반복 노출)
+  const noticeList = chargeInit.noticeList ?? []; // ⑭ 유의사항
+
   // [클라이언트 state] ⑦ 입력한 충전 금액 (원 단위 정수, 콤마 없는 순수 숫자)
   const [chargeAmount, setChargeAmount] = useState(0);
 
   // [클라이언트 state] ⑭ "포인트 충전 전, 확인해주세요" 팝업을 보여줄지 여부
   const [isNoticeOpen, setIsNoticeOpen] = useState(false);
 
+  // [클라이언트 state] ⑬ 앱 푸시 요청을 보내는 중인지(중복 클릭 방지) / 요청이 실패했을 때 보여줄 안내 문구
+  const [isRequestingAuth, setIsRequestingAuth] = useState(false);
+  const [authRequestError, setAuthRequestError] = useState("");
+
   // [클라이언트 파생값] ⑨ 충전 가능 금액을 넘었는지 / ⑬ [충전하기]를 누를 수 있는지
-  const isOverLimit = chargeAmount > CHARGEABLE_AMOUNT;
-  const canCharge = chargeAmount > 0 && !isOverLimit;
+  const isOverLimit = chargeAmount > chargeableAmount;
+  const canCharge = chargeAmount > 0 && !isOverLimit && linkedAccount != null;
 
   // [클라이언트 함수] ⑫ 키패드 버튼 클릭
   function handleKeypadPress(key: KeypadKey) {
@@ -89,11 +113,43 @@ export default function RechargePayPage() {
     setChargeAmount(0);
   }
 
-  // [클라이언트 함수] ⑬ [충전하기] 클릭 → ⑭ 유의사항 팝업 노출
-  // 팝업을 언제 띄우는지(충전하기 클릭 시인지, 화면 진입 시인지)는 설계도만으로 확실하지 않아서
-  // 우선 [충전하기]를 눌렀을 때 뜨도록 만들었습니다.
-  function handleCharge() {
+  // [클라이언트 함수] ④ [?] 클릭 → ⑭ 유의사항 팝업 노출 (설계도 4번: '?' 버튼 클릭 시 관련 주의사항 팝업 노출)
+  function handleOpenNotice() {
     setIsNoticeOpen(true);
+  }
+
+  // [클라이언트 함수] ⑬ [충전하기] 클릭 → 서버에 인증 요청(앱 푸시 발송) → 인증 화면으로 이동
+  // 푸시를 먼저 보내고 화면을 옮기는 순서입니다. (이동한 화면이 곧바로 인증 상태를 폴링하므로 요청번호가 필요)
+  async function handleCharge() {
+    if (linkedAccount == null) {
+      return;
+    }
+
+    setIsRequestingAuth(true);
+    setAuthRequestError("");
+
+    try {
+      const authResult = await requestChargeAuthMutation.mutateAsync({
+        mcustNo: TEST_MCUST_NO,
+        chargeAmount: chargeAmount,
+        acntSeq: linkedAccount.acntSeq,
+      });
+
+      // 제휴사가 붙여 준 값(ptcoOrigin 등)은 그대로 이어 붙이고, 인증 화면이 필요로 하는 값을 더합니다.
+      const authScreenParams = pickFlowParams(new URLSearchParams(window.location.search));
+      authScreenParams.set(AUTH_ID_PARAM, authResult.authId);
+      authScreenParams.set(CHARGE_AMOUNT_PARAM, String(chargeAmount));
+      authScreenParams.set(PUSH_YN_PARAM, authResult.pushYn);
+      authScreenParams.set(ACNT_SEQ_PARAM, String(linkedAccount.acntSeq));
+
+      router.push(`${RECHARGE_AUTH_PATH}?${authScreenParams.toString()}`);
+    } catch (error) {
+      console.error("[클라이언트] 충전 인증 요청 실패", error);
+      setAuthRequestError(
+        error instanceof Error ? error.message : "인증 요청 중 오류가 발생했어요. 잠시 후 다시 시도해주세요.",
+      );
+      setIsRequestingAuth(false);
+    }
   }
 
   // [클라이언트 함수] ⑭ 팝업 닫기(X / 확인)
@@ -106,25 +162,40 @@ export default function RechargePayPage() {
       {/* ⑤ 충전 가능 금액 / 현재 잔액 */}
       <div className="-mx-5 bg-zinc-100 px-5 py-3 text-center text-sm leading-6 text-zinc-700">
         <p>
-          충전 가능 : <strong>{formatNumber(CHARGEABLE_AMOUNT)}P</strong>
+          충전 가능 : <strong>{formatNumber(chargeableAmount)}P</strong>
         </p>
         <p>
-          현재 잔액 : <strong>{formatNumber(CURRENT_BALANCE)}P</strong>
+          현재 잔액 : <strong>{formatNumber(currentBalance)}P</strong>
         </p>
       </div>
 
-      {/* ⑥ 추가혜택 안내 배너 (두 번째 줄 문구는 사진에서 판독하지 못해 샘플 문구입니다) */}
-      <div className="mt-3 rounded-2xl bg-indigo-600 px-4 py-3 text-xs leading-5 text-white">
-        <p className="font-bold">h.point 5만원 이상 충전 시 5% 추가혜택 (6/14~6/20)</p>
-        <p className="mt-0.5 opacity-90">
-          계좌 충전으로 5만원 이상 충전 시, 충전 금액의 5%를 추가 적립해 드려요.
-        </p>
-      </div>
+      {/* ⑥ 캠페인 배너. 진행 중인 캠페인 건수만큼 반복해서 보여주고, 한 건도 없으면 영역 자체를 숨깁니다. */}
+      {campaignList.length > 0 && (
+        <ul className="mt-3 space-y-2">
+          {campaignList.map((campaign) => (
+            <li
+              key={campaign.campId}
+              className="rounded-2xl bg-indigo-600 px-4 py-3 text-xs font-bold leading-5 text-white"
+            >
+              {campaign.campCntn} {campaign.campDate}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {/* ④ 제목 */}
-      <h1 className="mt-6 text-center text-xl font-bold text-zinc-900">
-        얼마를 충전할까요?
-      </h1>
+      <div className="mt-6 flex items-center justify-center gap-1.5">
+        <h1 className="text-xl font-bold text-zinc-900">얼마를 충전할까요?</h1>
+        {/* ④ [?] 버튼: 충전 관련 주의사항 팝업 */}
+        <button
+          type="button"
+          onClick={handleOpenNotice}
+          aria-label="충전 유의사항 보기"
+          className="flex h-5 w-5 items-center justify-center rounded-full border border-zinc-400 text-xs leading-none text-zinc-500"
+        >
+          ?
+        </button>
+      </div>
 
       {/* ⑦ 입력한 금액 / ⑧ 지우기 */}
       <div className="mt-4 flex items-center justify-between border-b border-zinc-200 pb-2">
@@ -148,7 +219,7 @@ export default function RechargePayPage() {
       {/* ⑨ 안내/오류 문구 자리 (충전 가능 금액 초과 시) */}
       <p className="mt-2 min-h-4 text-xs text-red-500">
         {isOverLimit
-          ? `충전 가능 금액(${formatNumber(CHARGEABLE_AMOUNT)}P)을 초과했어요.`
+          ? `충전 가능 금액(${formatNumber(chargeableAmount)}P)을 초과했어요.`
           : ""}
       </p>
 
@@ -166,23 +237,23 @@ export default function RechargePayPage() {
         ))}
       </div>
 
-      {/* ⑪ 연동계좌 */}
+      {/* ⑪ 연동계좌. 등록된 계좌가 없으면 안내만 보여주고 [충전하기]는 막습니다. */}
       <div className="mt-5">
         <p className="text-sm font-semibold text-zinc-900">연동계좌</p>
-        <div className="mt-2 flex items-center gap-3 rounded-lg border border-zinc-200 px-3 py-3">
-          <BankLogo bankName={SAMPLE_LINKED_ACCOUNT.bankName} isActive />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-zinc-900">
-              {SAMPLE_LINKED_ACCOUNT.bankName}
-            </p>
-            <p className="mt-0.5 text-sm text-zinc-500">
-              {SAMPLE_LINKED_ACCOUNT.maskedAccountNumber}
-            </p>
+        {linkedAccount ? (
+          <div className="mt-2 flex items-center gap-3 rounded-lg border border-zinc-200 px-3 py-3">
+            <BankLogo bankName={linkedAccount.bankName} isActive />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-zinc-900">{linkedAccount.bankName}</p>
+              <p className="mt-0.5 text-sm text-zinc-500">{linkedAccount.maskedAcntNo}</p>
+            </div>
+            <p className="shrink-0 text-sm font-semibold text-zinc-900">{linkedAccount.priority}순위</p>
           </div>
-          <p className="shrink-0 text-sm font-semibold text-zinc-900">
-            {SAMPLE_LINKED_ACCOUNT.priority}순위
+        ) : (
+          <p className="mt-2 rounded-lg border border-dashed border-zinc-300 px-3 py-4 text-center text-sm text-zinc-500">
+            연동된 충전계좌가 없어요. 계좌를 먼저 등록해주세요.
           </p>
-        </div>
+        )}
       </div>
 
       {/* ⑫ 숫자 키패드 */}
@@ -200,14 +271,17 @@ export default function RechargePayPage() {
         ))}
       </div>
 
-      {/* ⑬ 충전하기 */}
+      {/* ⑬ 충전하기 (누르면 앱 푸시 가상 발송 → 인증 화면으로 이동) */}
+      {authRequestError && (
+        <p className="mt-auto pt-4 text-center text-xs text-red-500">{authRequestError}</p>
+      )}
       <button
         type="button"
         onClick={handleCharge}
-        disabled={!canCharge}
-        className="mt-auto w-full rounded-md bg-indigo-600 py-4 text-base font-semibold text-white disabled:bg-zinc-300"
+        disabled={!canCharge || isRequestingAuth}
+        className={`${authRequestError ? "mt-2" : "mt-auto"} w-full rounded-md bg-indigo-600 py-4 text-base font-semibold text-white disabled:bg-zinc-300`}
       >
-        충전하기
+        {isRequestingAuth ? "인증 요청 중..." : "충전하기"}
       </button>
 
       {/* ⑭ 포인트 충전 유의사항 팝업 */}
@@ -238,21 +312,15 @@ export default function RechargePayPage() {
               </button>
             </div>
 
-            {/* 설계도의 유의사항 문구는 사진으로 판독하지 못해, 구조(소제목 + 문구)만 만들어 두었습니다.
-                실제 안내 문구로 교체해 주세요. */}
-            {[1, 2, 3].map((sectionNumber) => (
-              <section key={sectionNumber} className="mt-5">
-                <h3 className="text-sm font-semibold text-zinc-900">
-                  안내 항목 {sectionNumber}
-                </h3>
-                <p className="mt-1 text-xs leading-5 text-zinc-500">
-                  실제 안내 문구로 교체해 주세요.
-                </p>
+            {/* 소제목 + 문구 목록은 서버(chargeInit)가 내려줍니다. */}
+            {noticeList.map((notice) => (
+              <section key={notice.title} className="mt-5">
+                <h3 className="text-sm font-semibold text-zinc-900">{notice.title}</h3>
+                <p className="mt-1 text-xs leading-5 text-zinc-500">{notice.content}</p>
               </section>
             ))}
 
-            {/* 설계도에는 닫기(X)만 보여서, 팝업을 닫는 용도로 [확인]을 추가했습니다.
-                이후 인증 단계로 이어지는 동작은 아직 없습니다. */}
+            {/* 설계도에는 닫기(X)만 보여서, 팝업을 닫는 용도로 [확인]을 추가했습니다. */}
             <button
               type="button"
               onClick={handleCloseNotice}
@@ -265,4 +333,36 @@ export default function RechargePayPage() {
       )}
     </HpointWebviewFrame>
   );
+}
+
+// [클라이언트 컴포넌트] 화면이 열릴 때 초기 설정값을 받아오고(useChargeInit), 받아오면 본 화면(RechargePayContent)을 그립니다.
+export default function RechargePayPage() {
+  const chargeInitQuery = useChargeInit(TEST_MCUST_NO);
+
+  if (chargeInitQuery.data === undefined) {
+    const loadErrorMessage = chargeInitQuery.error ? chargeInitQuery.error.message : "";
+
+    return (
+      <HpointWebviewFrame>
+        <div className="mt-24 text-center text-sm text-zinc-500">
+          {loadErrorMessage ? (
+            <>
+              <p className="text-red-500">{loadErrorMessage}</p>
+              <button
+                type="button"
+                onClick={() => chargeInitQuery.refetch()}
+                className="mt-4 rounded-md bg-indigo-600 px-6 py-3 text-sm font-semibold text-white"
+              >
+                다시 시도
+              </button>
+            </>
+          ) : (
+            <p>불러오는 중...</p>
+          )}
+        </div>
+      </HpointWebviewFrame>
+    );
+  }
+
+  return <RechargePayContent chargeInit={chargeInitQuery.data} />;
 }
