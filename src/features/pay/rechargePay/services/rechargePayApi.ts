@@ -16,9 +16,6 @@ function unwrapResult<TData>(response: ResultData<TData>, fallbackMessage: strin
   return response.data;
 }
 
-// 값이 오래 같아도 되는 정도. 잔액/한도는 자주 바뀔 수 있어서 짧게 둡니다.
-const CHARGE_INIT_STALE_TIME_MS = 1000 * 30;
-
 export const rechargePayApi = {
   allKey: () => ["rechargePay"] as const,
   chargeInitKey: (mcustNo: string) => [...rechargePayApi.allKey(), "chargeInit", mcustNo] as const,
@@ -32,7 +29,11 @@ export const rechargePayApi = {
 
         return unwrapResult(response, "충전 화면 정보를 불러오지 못했어요.");
       },
-      staleTime: CHARGE_INIT_STALE_TIME_MS,
+      // 충전 가능 금액/잔액은 돈과 관련된 값이라 캐시를 믿지 않습니다.
+      // staleTime 0: 화면에 들어올 때마다 항상 서버에서 다시 받습니다. (TanStack Query 기본값이지만 의도를 남기려고 적어 둡니다)
+      // gcTime 0: 화면을 떠나면 캐시를 바로 버립니다. 안 그러면 다시 들어왔을 때 옛 잔액이 먼저 보였다가 바뀝니다.
+      staleTime: 0,
+      gcTime: 0,
     }),
 
   // 충전 인증 요청: 서버가 앱 푸시를 (가상으로) 보내고 인증 요청번호(authId)를 돌려줍니다.

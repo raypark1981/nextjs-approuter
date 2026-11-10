@@ -42,6 +42,7 @@ const MAX_POLL_FAILURES = 3;
 // CHECKING: 첫 상태를 아직 못 받음 / WAITING: 앱 인증 대기 / APPROVED: 승인됨 / EXPIRED: 시간 만료 / ERROR: 서버 오류
 type AuthPhase = "CHECKING" | "WAITING" | "APPROVED" | "EXPIRED" | "ERROR";
 
+// ▶ 옮기는 순서 1. formatRemainTime (다른 것에 의존하지 않는 순수 함수라 제일 먼저)
 // 남은 초를 "03:44" 모양으로 바꿉니다.
 function formatRemainTime(remainSec: number): string {
   const minutes = Math.floor(remainSec / 60);
@@ -59,6 +60,11 @@ export default function RechargeAuthPage() {
   );
 }
 
+// ▶ 옮기는 순서 (함수와 useEffect 기준. 위에서 아래로 만들면 앞 단계가 뒤 단계에 쓰이도록 정리했습니다)
+//   0. 먼저 상수/타입(AuthPhase)과 useState/useRef(authId, authPhase, expiresAtMs, nowMs, noticeMessage, isBusy, pollFailureCountRef)를 만든다
+//   1. formatRemainTime        2. applyStatus            3. useEffect 폴링          4. useEffect 타이머
+//   5. handleCheckNow          6. handleResend           7. handleApproveForTest    8. handleConfirmDone
+//   9. 마지막에 화면(return) - APPROVED 화면 → 대기 화면 순서
 function RechargeAuthContent() {
   const router = useRouter();
   const requestChargeAuthMutation = useRequestChargeAuth();
@@ -90,6 +96,7 @@ function RechargeAuthContent() {
   // 폴링이 연달아 실패한 횟수. 화면에 안 보이는 값이라 state가 아니라 ref로 둡니다.
   const pollFailureCountRef = useRef(0);
 
+  // ▶ 옮기는 순서 2. applyStatus (3 폴링, 5 handleCheckNow, 7 handleApproveForTest가 모두 이 함수를 부르므로 먼저)
   // 서버가 알려 준 상태를 화면 state에 반영합니다. (폴링과 [인증 완료] 버튼이 같이 씁니다)
   function applyStatus(statusResult: ChargeAuthStatusResult) {
     pollFailureCountRef.current = 0;
@@ -116,6 +123,7 @@ function RechargeAuthContent() {
     setAuthPhase("WAITING");
   }
 
+  // ▶ 옮기는 순서 3. useEffect 폴링 (applyStatus를 쓰고, 아래 isPolling 값이 필요)
   // [클라이언트 폴링] 인증 대기 중에는 2초마다 서버에 인증 상태를 물어봅니다.
   // 승인/만료/오류로 바뀌거나 화면을 떠나면 타이머를 멈추고, 늦게 도착한 응답이 state를 덮어쓰지 않게 막습니다.
   const isPolling = authPhase === "CHECKING" || authPhase === "WAITING";
@@ -164,6 +172,7 @@ function RechargeAuthContent() {
     };
   }, [authId, isPolling]);
 
+  // ▶ 옮기는 순서 4. useEffect 타이머 (nowMs를 갱신. 바로 아래 remainSec 계산이 이 값을 씁니다)
   // [클라이언트 타이머] 인증 대기 중에는 1초마다 "지금 시각"을 갱신해서 남은 시간이 줄어들게 합니다.
   useEffect(() => {
     if (authPhase !== "WAITING") {
@@ -178,6 +187,7 @@ function RechargeAuthContent() {
   const remainSec =
     expiresAtMs === null ? null : Math.max(0, Math.ceil((expiresAtMs - nowMs) / 1000));
 
+  // ▶ 옮기는 순서 5. handleCheckNow (applyStatus 사용)
   // [클라이언트 함수] [인증 완료] 클릭 → 지금 상태를 한 번 더 확인
   // 앱에서 승인했는데 아직 폴링이 못 따라잡았을 때 눌러 보는 버튼입니다.
   async function handleCheckNow() {
@@ -203,6 +213,7 @@ function RechargeAuthContent() {
     }
   }
 
+  // ▶ 옮기는 순서 6. handleResend (useRequestChargeAuth 훅과 services의 requestChargeAuth가 먼저 있어야 함)
   // [클라이언트 함수] [인증 다시 보내기] 클릭 → 새 인증 요청(앱 푸시 재발송) 후 새 요청번호로 다시 폴링
   async function handleResend() {
     const chargeAmount = Number(searchParams.get(CHARGE_AMOUNT_PARAM));
@@ -246,6 +257,7 @@ function RechargeAuthContent() {
     }
   }
 
+  // ▶ 옮기는 순서 7. handleApproveForTest (개발용이라 회사 소스에는 안 옮겨도 됨. applyStatus 사용)
   // [클라이언트 함수] [개발용] 앱 인증 없이 승인 처리 (개발 전용 버튼)
   async function handleApproveForTest() {
     if (authId === null) {
@@ -264,6 +276,7 @@ function RechargeAuthContent() {
     }
   }
 
+  // ▶ 옮기는 순서 8. handleConfirmDone (src/lib/partner-message.ts의 sendResultAndClose가 먼저 있어야 함)
   // [클라이언트 함수] 인증 완료 화면의 [확인] 클릭 → 결과를 제휴사에 postMessage로 전달하고 창을 닫습니다.
   function handleConfirmDone() {
     const partnerOrigin = searchParams.get("ptcoOrigin");

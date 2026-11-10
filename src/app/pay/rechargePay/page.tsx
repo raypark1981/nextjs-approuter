@@ -45,10 +45,12 @@ const KEYPAD_KEYS = [
 
 type KeypadKey = (typeof KEYPAD_KEYS)[number];
 
+// ▶ 옮기는 순서 1. formatNumber (의존하는 것이 없는 순수 함수)
 function formatNumber(value: number): string {
   return value.toLocaleString("ko-KR");
 }
 
+// ▶ 옮기는 순서 2. formatQuickAddLabel (순수 함수)
 // 10000 → "+1만", 100000 → "+10만"
 function formatQuickAddLabel(addAmount: number): string {
   return `+${addAmount / 10000}만`;
@@ -61,6 +63,11 @@ interface RechargePayContentProps {
   chargeInit: ChargeInit;
 }
 
+// ▶ 옮기는 순서 (함수 기준. 파일 안의 위치는 아래 번호 순서와 다를 수 있습니다)
+//   0. 먼저 상수(MAX_INPUT_AMOUNT, QUICK_ADD_AMOUNTS, KEYPAD_KEYS)와 useState(chargeAmount, isNoticeOpen, isRequestingAuth, authRequestError)를 만든다
+//   1. formatNumber   2. formatQuickAddLabel   3. handleKeypadPress   4. handleQuickAdd   5. handleClearAmount
+//   6. handleOpenNotice   7. handleCloseNotice   8. handleCharge (API 훅이 필요해서 맨 마지막)
+//   9. RechargePayPage(맨 아래 부모): useChargeInit → 로딩/에러 분기 → RechargePayContent 그리기
 function RechargePayContent({ chargeInit }: RechargePayContentProps) {
   const router = useRouter();
   const requestChargeAuthMutation = useRequestChargeAuth();
@@ -86,6 +93,7 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
   const isOverLimit = chargeAmount > chargeableAmount;
   const canCharge = chargeAmount > 0 && !isOverLimit && linkedAccount != null;
 
+  // ▶ 옮기는 순서 3. handleKeypadPress
   // [클라이언트 함수] ⑫ 키패드 버튼 클릭
   function handleKeypadPress(key: KeypadKey) {
     if (key === "backspace") {
@@ -103,21 +111,25 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
     setChargeAmount(nextAmount);
   }
 
+  // ▶ 옮기는 순서 4. handleQuickAdd
   // [클라이언트 함수] ⑩ 빠른 금액 추가 버튼 클릭
   function handleQuickAdd(addAmount: number) {
     setChargeAmount(Math.min(chargeAmount + addAmount, MAX_INPUT_AMOUNT));
   }
 
+  // ▶ 옮기는 순서 5. handleClearAmount
   // [클라이언트 함수] ⑧ 금액 지우기 버튼 클릭
   function handleClearAmount() {
     setChargeAmount(0);
   }
 
+  // ▶ 옮기는 순서 6. handleOpenNotice
   // [클라이언트 함수] ④ [?] 클릭 → ⑭ 유의사항 팝업 노출 (설계도 4번: '?' 버튼 클릭 시 관련 주의사항 팝업 노출)
   function handleOpenNotice() {
     setIsNoticeOpen(true);
   }
 
+  // ▶ 옮기는 순서 8. handleCharge (useRequestChargeAuth 훅, rechargePayApi.requestChargeAuth, pickFlowParams가 먼저 있어야 함)
   // [클라이언트 함수] ⑬ [충전하기] 클릭 → 서버에 인증 요청(앱 푸시 발송) → 인증 화면으로 이동
   // 푸시를 먼저 보내고 화면을 옮기는 순서입니다. (이동한 화면이 곧바로 인증 상태를 폴링하므로 요청번호가 필요)
   async function handleCharge() {
@@ -152,6 +164,7 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
     }
   }
 
+  // ▶ 옮기는 순서 7. handleCloseNotice (6번과 한 쌍)
   // [클라이언트 함수] ⑭ 팝업 닫기(X / 확인)
   function handleCloseNotice() {
     setIsNoticeOpen(false);
@@ -335,6 +348,7 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
   );
 }
 
+// ▶ 옮기는 순서 9. RechargePayPage (위 함수들이 다 끝난 뒤 마지막에. useChargeInit 훅이 필요)
 // [클라이언트 컴포넌트] 화면이 열릴 때 초기 설정값을 받아오고(useChargeInit), 받아오면 본 화면(RechargePayContent)을 그립니다.
 export default function RechargePayPage() {
   const chargeInitQuery = useChargeInit(TEST_MCUST_NO);

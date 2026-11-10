@@ -18,7 +18,8 @@ export type RegisterResult = "SUCCESS" | "FAIL";
 const FLOW_PARAM_NAMES = ["ptcdId", "ptcoChId", "clientEnv", "ptcoOrigin", "rsvChrgYn"];
 
 // source 중에서 흐름에 필요한 파라미터만 골라 새 URLSearchParams로 돌려줍니다.
-export function pickFlowParams(source: URLSearchParams): URLSearchParams {
+export function
+  pickFlowParams(source: URLSearchParams): URLSearchParams {
   const flowParams = new URLSearchParams();
 
   for (const paramName of FLOW_PARAM_NAMES) {
