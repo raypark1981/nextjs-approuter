@@ -1,11 +1,13 @@
 // 충전 인증(앱 푸시 / QR) API를 부르는 함수 모음. (java-goods-legacy 의 PEBChargeAuthController)
 //
 // 흐름: /pay/rechargePay 에서 [충전하기] → 인증 요청(서버가 앱 푸시 발송 + 인증 요청 저장, features/pay/rechargePay 의 useRequestChargeAuth) → /pay/rechargeAuth 화면으로 이동
-//       → 그 화면이 getChargeAuthStatus 를 2초 간격으로 폴링해서 앱 인증이 끝났는지 확인합니다.
+//       → 그 화면이 인증 상태를 2초 간격으로 폴링해서 앱 인증이 끝났는지 확인합니다. (features/pay/rechargeAuth 의 useRechargeAuth)
 //       (서버는 인증 시작 후 3분 안에 이 고객의 간편인증 이력이 생겼는지로 인증 완료를 판단합니다.)
 // 브라우저(클라이언트 컴포넌트)에서만 호출하는 함수들입니다.
 
 import axios from "axios";
+import { unwrapResult, type ResultData } from "@/lib/api/resultData";
+import type { ChargeAuthStatusResult } from "@/features/pay/rechargeAuth/types";
 
 const JAVA_API_HOST = process.env.NEXT_PUBLIC_JAVA_API_HOST;
 const CHARGE_AUTH_API_BASE = "/mmall/pe/peb";
@@ -19,25 +21,13 @@ export const ACNT_SEQ_PARAM = "acntSeq";
 // 앱 푸시 발송 결과("Y"/"N"). 푸시가 실패했어도 QR로 인증할 수 있어서, 인증 화면이 안내 문구만 띄웁니다.
 export const PUSH_YN_PARAM = "pushYn";
 
+// 충전이 끝난 뒤 /pay/rechargeAuth → /pay/rechargeComplete 로 넘어갈 때 URL에 싣는 승인원장번호 파라미터 이름.
+// 충전 완료 화면이 이 번호로 충전 전/후 포인트를 조회합니다.
+export const APRVL_LEDG_NO_PARAM = "aprvlLedgNo";
+
 // 임시 확인 TODO 회원번호는 로그인 세션에서 받아야 하지만 지금은 로그인이 없어서 테스트용 고정값을 씁니다.
 // (java-goods-legacy 의 다른 더미/테스트 API 와 같은 값)
 export const TEST_MCUST_NO = "TEST0001";
-
-// 자바 hmfrnt.web.ResultData<T> 응답과 같은 모양입니다.
-interface ResultData<T> {
-  result: "SUCCESS" | "FAIL";
-  message: string;
-  data: T | null;
-}
-
-// PENDING=앱 인증 대기, APPROVED=앱에서 승인됨, EXPIRED=시간 만료
-export type ChargeAuthStatus = "PENDING" | "APPROVED" | "EXPIRED";
-
-export interface ChargeAuthStatusResult {
-  authId: string;
-  status: ChargeAuthStatus;
-  remainSec: number;
-}
 
 // 자바 API 호스트 환경변수가 없을 때 던지는 에러. 화면에서 이 문구를 그대로 보여줍니다.
 function getApiUrl(apiName: string): string {
@@ -46,26 +36,6 @@ function getApiUrl(apiName: string): string {
   }
 
   return `${JAVA_API_HOST}${CHARGE_AUTH_API_BASE}/${apiName}.nhd`;
-}
-
-// 응답이 FAIL이거나 data가 없으면 서버가 보낸 메시지로 에러를 던지고, 성공이면 data를 돌려줍니다.
-function unwrapResult<T>(responseData: ResultData<T>, fallbackMessage: string): T {
-  if (responseData.result !== "SUCCESS" || responseData.data === null) {
-    throw new Error(responseData.message || fallbackMessage);
-  }
-
-  return responseData.data;
-}
-
-// 충전 인증 상태 조회(폴링). 요청이 도중에 취소되면 signal 로 끊을 수 있습니다.
-export async function getChargeAuthStatus(authId: string, signal?: AbortSignal): Promise<ChargeAuthStatusResult> {
-  const response = await axios.post<ResultData<ChargeAuthStatusResult>>(
-    getApiUrl("chargeAuthStatus"),
-    { authId },
-    { signal },
-  );
-
-  return unwrapResult(response.data, "인증 상태를 확인하지 못했어요.");
 }
 
 // [테스트용] 앱 인증 없이 승인된 것으로 처리합니다. (개발 전용)

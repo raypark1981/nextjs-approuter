@@ -5,16 +5,8 @@
 
 import { queryOptions } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/apiClient";
-import type { ChargeAuthPushRequest, ChargeAuthPushResult, ChargeInit, ResultData } from "../types";
-
-// 응답이 FAIL 이거나 data 가 없으면 에러를 던지고, 성공이면 data 를 돌려줍니다.
-function unwrapResult<TData>(response: ResultData<TData>, fallbackMessage: string): TData {
-  if (response.result !== "SUCCESS" || response.data === null) {
-    throw new Error(response.message || fallbackMessage);
-  }
-
-  return response.data;
-}
+import { unwrapResult, type ResultData } from "@/lib/api/resultData";
+import type { ChargeAuthPushRequest, ChargeAuthPushResult, ChargeInit } from "../types";
 
 export const rechargePayApi = {
   allKey: () => ["rechargePay"] as const,

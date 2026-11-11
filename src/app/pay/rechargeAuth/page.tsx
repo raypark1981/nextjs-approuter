@@ -13,8 +13,9 @@
 // URL 파라미터: authId(인증 요청번호), chargeAmt/acntSeq([인증 다시 보내기]에 필요),
 //               ptcoOrigin 등 제휴사가 붙여 준 값(그대로 이어 붙임). 정의는 src/lib/charge-auth-api.ts 참고.
 //
-// 인증이 끝난 뒤의 실제 충전 처리는 아직 없습니다. 지금은 "인증 완료" 화면에서 [확인]을 누르면
-// 제휴사 창에 결과(recharge/SUCCESS)를 postMessage로 전달하고 창을 닫습니다. (docs/postmessage-guide.md)
+// 인증이 끝나면(APPROVED) 이 화면이 바로 충전 API(chargeExecute.nhd)를 부르고, 받은 승인원장번호(aprvlLedgNo)를 들고
+// 충전 완료 화면(/pay/rechargeComplete)으로 넘어갑니다. 충전 전/후 포인트 표시와 제휴사에 결과 전달은 그 화면이 합니다.
+// 충전이 실패하면 이 화면에 머물면서 [다시 시도]를 보여줍니다. (서버는 같은 인증으로 충전을 한 번만 합니다)
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -23,16 +24,16 @@ import PlaceholderQrCode from "@/components/placeholder-qr-code";
 import { isDevelopmentAppEnv } from "@/lib/app-hosts";
 import {
   ACNT_SEQ_PARAM,
+  APRVL_LEDG_NO_PARAM,
   AUTH_ID_PARAM,
   CHARGE_AMOUNT_PARAM,
   PUSH_YN_PARAM,
   TEST_MCUST_NO,
   approveChargeAuthForTest,
-  getChargeAuthStatus,
-  type ChargeAuthStatusResult,
 } from "@/lib/charge-auth-api";
+import { useExecuteCharge, useRechargeAuth } from "@/features/pay/rechargeAuth/hook/useRechargeAuth";
+import type { ChargeAuthStatusResult } from "@/features/pay/rechargeAuth/types";
 import { useRequestChargeAuth } from "@/features/pay/rechargePay/hook/useRechargePay";
-import { describeSendFailReason, sendResultAndClose } from "@/lib/partner-message";
 
 // 인증 상태를 서버에 물어보는 간격 (자동충전 ON 폴링과 같은 2초)
 const POLL_INTERVAL_MS = 2000;
@@ -63,17 +64,22 @@ export default function RechargeAuthPage() {
 // ▶ 옮기는 순서 (함수와 useEffect 기준. 위에서 아래로 만들면 앞 단계가 뒤 단계에 쓰이도록 정리했습니다)
 //   0. 먼저 상수/타입(AuthPhase)과 useState/useRef(authId, authPhase, expiresAtMs, nowMs, noticeMessage, isBusy, pollFailureCountRef)를 만든다
 //   1. formatRemainTime        2. applyStatus            3. useEffect 폴링          4. useEffect 타이머
-//   5. handleCheckNow          6. handleResend           7. handleApproveForTest    8. handleConfirmDone
-//   9. 마지막에 화면(return) - APPROVED 화면 → 대기 화면 순서
+//   5. handleCheckNow          6. handleResend           7. handleApproveForTest    8. runCharge
+//   9. useEffect 충전 실행(인증 완료 시)                  10. 마지막에 화면(return) - 충전 중 화면 → 대기 화면 순서
 function RechargeAuthContent() {
   const router = useRouter();
   const requestChargeAuthMutation = useRequestChargeAuth();
+  const executeChargeMutation = useExecuteCharge();
   const searchParams = useSearchParams();
 
   // [클라이언트 state] 지금 확인하고 있는 인증 요청번호. [인증 다시 보내기]를 하면 새 번호로 바뀝니다.
   // 처음 값만 URL에서 읽고, 이후에는 이 state가 기준입니다.
   const [authId, setAuthId] = useState<string | null>(() => searchParams.get(AUTH_ID_PARAM));
   const [authPhase, setAuthPhase] = useState<AuthPhase>(authId === null ? "ERROR" : "CHECKING");
+
+  // 인증 상태 조회 훅. 저절로 호출되지 않고, 아래 폴링 함수(checkStatus)와 [인증 완료] 버튼이 refetch 를 불러야 서버에 묻습니다.
+  // (훅은 이렇게 컴포넌트 맨 위에서 한 번만 부르고, 함수 안에서는 훅이 돌려준 refetch 를 씁니다)
+  const { refetch: refetchAuthStatus } = useRechargeAuth(authId);
 
   // [클라이언트 state] 인증이 만료되는 시각(밀리초)과 "지금" 시각. 1초마다 지금 시각을 갱신해서 남은 시간을 줄입니다.
   // (렌더링 중에 Date.now()를 부르면 안 되어서, 지금 시각도 state로 들고 있습니다)
@@ -95,6 +101,8 @@ function RechargeAuthContent() {
 
   // 폴링이 연달아 실패한 횟수. 화면에 안 보이는 값이라 state가 아니라 ref로 둡니다.
   const pollFailureCountRef = useRef(0);
+  // 충전을 이미 요청한 인증 요청번호. 인증 완료 화면이 다시 그려져도 충전 요청이 두 번 나가지 않게 막습니다. (이것도 화면에 안 보이는 값이라 ref)
+  const chargeRequestedAuthIdRef = useRef<string | null>(null);
 
   // ▶ 옮기는 순서 2. applyStatus (3 폴링, 5 handleCheckNow, 7 handleApproveForTest가 모두 이 함수를 부르므로 먼저)
   // 서버가 알려 준 상태를 화면 state에 반영합니다. (폴링과 [인증 완료] 버튼이 같이 씁니다)
@@ -123,7 +131,7 @@ function RechargeAuthContent() {
     setAuthPhase("WAITING");
   }
 
-  // ▶ 옮기는 순서 3. useEffect 폴링 (applyStatus를 쓰고, 아래 isPolling 값이 필요)
+  // ▶ 옮기는 순서 3. useEffect 폴링 (applyStatus와 useRechargeAuth 훅의 refetch를 쓰고, 아래 isPolling 값이 필요)
   // [클라이언트 폴링] 인증 대기 중에는 2초마다 서버에 인증 상태를 물어봅니다.
   // 승인/만료/오류로 바뀌거나 화면을 떠나면 타이머를 멈추고, 늦게 도착한 응답이 state를 덮어쓰지 않게 막습니다.
   const isPolling = authPhase === "CHECKING" || authPhase === "WAITING";
@@ -134,32 +142,27 @@ function RechargeAuthContent() {
     }
 
     let isCancelled = false;
-    const abortController = new AbortController();
 
     async function checkStatus() {
-      try {
-        const statusResult = await getChargeAuthStatus(authId as string, abortController.signal);
+      // refetch 는 실패해도 예외를 던지지 않고 결과 안에 error 를 담아 돌려줍니다. 그래서 try/catch 대신 isError 로 확인합니다.
+      const statusQuery = await refetchAuthStatus();
 
-        if (isCancelled) {
-          return;
-        }
+      if (isCancelled) {
+        return;
+      }
 
-        applyStatus(statusResult);
-      } catch (error) {
-        if (isCancelled) {
-          return;
-        }
-
+      if (statusQuery.isError || statusQuery.data === undefined) {
         pollFailureCountRef.current += 1;
-        console.error("[클라이언트] 충전 인증 상태 확인 실패", error);
+        console.error("[클라이언트] 충전 인증 상태 확인 실패", statusQuery.error);
 
         if (pollFailureCountRef.current >= MAX_POLL_FAILURES) {
           setAuthPhase("ERROR");
-          setNoticeMessage(
-            error instanceof Error ? error.message : "인증 상태를 확인하지 못했어요. 다시 시도해주세요.",
-          );
+          setNoticeMessage(statusQuery.error?.message ?? "인증 상태를 확인하지 못했어요. 다시 시도해주세요.");
         }
+        return;
       }
+
+      applyStatus(statusQuery.data);
     }
 
     checkStatus();
@@ -167,10 +170,9 @@ function RechargeAuthContent() {
 
     return () => {
       isCancelled = true;
-      abortController.abort();
       clearInterval(pollTimerId);
     };
-  }, [authId, isPolling]);
+  }, [authId, isPolling, refetchAuthStatus]);
 
   // ▶ 옮기는 순서 4. useEffect 타이머 (nowMs를 갱신. 바로 아래 remainSec 계산이 이 값을 씁니다)
   // [클라이언트 타이머] 인증 대기 중에는 1초마다 "지금 시각"을 갱신해서 남은 시간이 줄어들게 합니다.
@@ -184,10 +186,10 @@ function RechargeAuthContent() {
     return () => clearInterval(tickTimerId);
   }, [authPhase]);
 
-  const remainSec =
-    expiresAtMs === null ? null : Math.max(0, Math.ceil((expiresAtMs - nowMs) / 1000));
+  const remainSec = 
+  expiresAtMs === null ? null : Math.max(0, Math.ceil((expiresAtMs - nowMs) / 1000));
 
-  // ▶ 옮기는 순서 5. handleCheckNow (applyStatus 사용)
+  // ▶ 옮기는 순서 5. handleCheckNow (applyStatus와 useRechargeAuth 훅의 refetch 사용)
   // [클라이언트 함수] [인증 완료] 클릭 → 지금 상태를 한 번 더 확인
   // 앱에서 승인했는데 아직 폴링이 못 따라잡았을 때 눌러 보는 버튼입니다.
   async function handleCheckNow() {
@@ -199,15 +201,19 @@ function RechargeAuthContent() {
     setNoticeMessage("");
 
     try {
-      const statusResult = await getChargeAuthStatus(authId);
-      applyStatus(statusResult);
+      const statusQuery = await refetchAuthStatus();
 
-      if (statusResult.status === "PENDING") {
+      if (statusQuery.isError || statusQuery.data === undefined) {
+        console.error("[클라이언트] 충전 인증 상태 확인 실패", statusQuery.error);
+        setNoticeMessage(statusQuery.error?.message ?? "인증 상태를 확인하지 못했어요.");
+        return;
+      }
+
+      applyStatus(statusQuery.data);
+
+      if (statusQuery.data.status === "PENDING") {
         setNoticeMessage("아직 앱에서 인증이 확인되지 않았어요. 앱 알림을 확인해주세요.");
       }
-    } catch (error) {
-      console.error("[클라이언트] 충전 인증 상태 확인 실패", error);
-      setNoticeMessage(error instanceof Error ? error.message : "인증 상태를 확인하지 못했어요.");
     } finally {
       setIsBusy(false);
     }
@@ -276,44 +282,74 @@ function RechargeAuthContent() {
     }
   }
 
-  // ▶ 옮기는 순서 8. handleConfirmDone (src/lib/partner-message.ts의 sendResultAndClose가 먼저 있어야 함)
-  // [클라이언트 함수] 인증 완료 화면의 [확인] 클릭 → 결과를 제휴사에 postMessage로 전달하고 창을 닫습니다.
-  function handleConfirmDone() {
-    const partnerOrigin = searchParams.get("ptcoOrigin");
-    const chargeAmount = Number(searchParams.get(CHARGE_AMOUNT_PARAM));
+  // ▶ 옮기는 순서 8. runCharge (useExecuteCharge 훅과 services의 executeCharge가 먼저 있어야 함. 아래 9번 useEffect와 [다시 시도] 버튼이 부름)
+  // [클라이언트 함수] 충전 실행 → 승인원장번호를 받아 충전 완료 화면으로 이동
+  // 충전 금액/계좌는 인증 요청에 이미 들어 있어서, 인증 요청번호(authId)만 보냅니다.
+  async function runCharge() {
+    if (authId === null) {
+      return;
+    }
 
-    const sendResult = sendResultAndClose(
-      { action: "recharge", result: "SUCCESS", data: { chargeAmount } },
-      partnerOrigin,
-    );
+    setNoticeMessage("");
 
-    if (!sendResult.ok) {
-      // 직접 접속했거나 허용되지 않은 ptcoOrigin이면 전달하지 못합니다. 조용히 아무 일도 안 일어나면 헷갈리니 안내합니다.
-      setNoticeMessage(describeSendFailReason(sendResult.reason));
+    try {
+      const chargeResult = await executeChargeMutation.mutateAsync(authId);
+
+      // 충전 완료 화면에 필요 없어진 값(인증/계좌/금액)은 빼고, 제휴사가 붙여 준 값(ptcoOrigin 등)은 그대로 이어 붙입니다.
+      // 충전 금액은 URL 값이 아니라 서버가 원장에서 읽어 알려 줍니다. replace 라서 뒤로 가기로 이 화면에 돌아오지 않습니다.
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete(AUTH_ID_PARAM);
+      nextParams.delete(CHARGE_AMOUNT_PARAM);
+      nextParams.delete(ACNT_SEQ_PARAM);
+      nextParams.delete(PUSH_YN_PARAM);
+      nextParams.set(APRVL_LEDG_NO_PARAM, chargeResult.aprvlLedgNo);
+      router.replace(`/pay/rechargeComplete?${nextParams.toString()}`);
+    } catch (error) {
+      console.error("[클라이언트] 충전 실행 실패", error);
+      setNoticeMessage(error instanceof Error ? error.message : "충전 처리 중 오류가 발생했어요.");
     }
   }
 
-  // 인증이 끝났으면(승인) 안내 화면으로 바꿔 보여줍니다.
+  // ▶ 옮기는 순서 9. useEffect 충전 실행 (runCharge가 먼저 있어야 함)
+  // [클라이언트 이펙트] 인증이 끝나면(APPROVED) 한 번만 충전을 실행합니다.
+  // 인증 요청번호마다 한 번만 부르고, 실패하면 화면의 [다시 시도] 버튼이 runCharge 를 다시 부릅니다.
+  useEffect(() => {
+    if (authPhase !== "APPROVED" || authId === null || chargeRequestedAuthIdRef.current === authId) {
+      return;
+    }
+
+    chargeRequestedAuthIdRef.current = authId;
+    runCharge();
+    // runCharge 는 렌더링마다 새로 만들어지는 함수라 의존성에서 뺍니다. (authId 가 바뀔 때만 다시 실행되면 충분)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authPhase, authId]);
+
+  // ▶ 옮기는 순서 10. 화면(return)
+  // 인증이 끝났으면(승인) 충전을 하는 동안 안내 화면을 보여줍니다. 충전이 끝나면 충전 완료 화면으로 넘어갑니다.
   if (authPhase === "APPROVED") {
+    const isChargeFailed = executeChargeMutation.isError;
+
     return (
       <HpointWebviewFrame>
         <section className="mt-24 text-center">
-          <h1 className="text-xl font-bold leading-8 text-zinc-900">인증이 완료되었어요</h1>
+          <h1 className="text-xl font-bold leading-8 text-zinc-900">
+            {isChargeFailed ? "충전을 완료하지 못했어요" : "인증이 완료되었어요"}
+          </h1>
           <p className="mt-3 text-sm leading-6 text-zinc-500">
-            H.Point 앱에서 충전 인증이 확인되었어요.
-            <br />
-            (인증 이후의 실제 충전 처리는 아직 만들지 않았어요.)
+            {isChargeFailed ? "잠시 후 다시 시도해주세요." : "충전을 진행하고 있어요. 잠시만 기다려주세요."}
           </p>
         </section>
 
         {noticeMessage && <p className="mt-auto pt-4 text-center text-xs text-red-500">{noticeMessage}</p>}
-        <button
-          type="button"
-          onClick={handleConfirmDone}
-          className={`${noticeMessage ? "mt-2" : "mt-auto"} w-full rounded-md bg-indigo-600 py-4 text-base font-semibold text-white`}
-        >
-          확인
-        </button>
+        {isChargeFailed && (
+          <button
+            type="button"
+            onClick={runCharge}
+            className={`${noticeMessage ? "mt-2" : "mt-auto"} w-full rounded-md bg-indigo-600 py-4 text-base font-semibold text-white`}
+          >
+            다시 시도
+          </button>
+        )}
       </HpointWebviewFrame>
     );
   }

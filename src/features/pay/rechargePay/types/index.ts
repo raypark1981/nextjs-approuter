@@ -1,11 +1,7 @@
 // 충전 화면(/pay/rechargePay)이 쓰는 API 요청/응답 타입.
 
-// 자바 hmfrnt.web.ResultData<T> 응답과 같은 모양입니다.
-export interface ResultData<TData> {
-  result: "SUCCESS" | "FAIL";
-  message: string;
-  data: TData | null;
-}
+// 자바 hmfrnt.web.ResultData<T> 응답 모양은 공용 파일에 있습니다. (기존 import 경로가 깨지지 않게 다시 내보냅니다)
+export type { ResultData } from "@/lib/api/resultData";
 
 // ── 충전 화면 초기 설정값 (chargeInit.nhd) ──────────────────────────────
 

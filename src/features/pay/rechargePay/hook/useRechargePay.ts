@@ -4,8 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { rechargePayApi } from "../services/rechargePayApi";
 
 // 충전 화면 초기 설정값 조회
-export function
-  useChargeInit(mcustNo: string) {
+export function useChargeInit(mcustNo: string) {
   return useQuery(rechargePayApi.chargeInit(mcustNo));
 }
 

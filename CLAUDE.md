@@ -45,4 +45,10 @@
   `services/rechargePayApi.ts`(queryOptions + 호출 함수), `hook/useRechargePay.ts`(`useChargeInit`, `useRequestChargeAuth`),
   `types/index.ts`. 서버 호출은 `src/lib/api/apiClient.ts`를 거치고, TanStack Query는 `src/components/query-provider.tsx`가
   앱 전체에 붙인다. 자바 더미 API `/mmall/pe/peb/chargeInit.nhd`(초기 설정값), `chargeAuthPush.nhd`(인증 요청).
-  인증 상태 폴링(`chargeAuthStatus`)은 아직 `src/lib/charge-auth-api.ts`에 남아 있다.
+- `src/features/pay/rechargeAuth/` — 인증 화면의 인증 상태 조회(`chargeAuthStatus`)를 같은 구조로 모은 곳.
+  `hook/useRechargeAuth.ts`는 `enabled: false` 로 만든 훅이고, 화면의 폴링 함수(`checkStatus`)와 [인증 완료] 버튼이
+  훅이 돌려준 `refetch` 를 불러서 2초 폴링한다. (`refetch` 는 실패해도 예외를 던지지 않으니 `isError` 로 확인)
+  인증이 끝나면 인증 화면이 `hook/useRechargeAuth.ts` 의 `useExecuteCharge`(`chargeExecute`)로 충전하고, 받은 승인원장번호로 `/pay/rechargeComplete` 로 이동한다.
+  공용 `ResultData`/`unwrapResult` 는 `src/lib/api/resultData.ts`. 개발용 승인(`approveChargeAuthForTest`)만 `src/lib/charge-auth-api.ts`에 남아 있다.
+- `src/app/pay/rechargeComplete/page.tsx`, `src/features/pay/rechargeComplete/` — 충전 완료 화면(H_ETC_CHA1_170). 주소의 `aprvlLedgNo`로
+  `chargeResult`(`useChargeResult`)를 불러 충전된 포인트/충전 전/충전 후를 보여주고, [확인]이 제휴사에 `recharge / SUCCESS`를 보낸다.
