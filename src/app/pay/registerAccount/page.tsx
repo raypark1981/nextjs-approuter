@@ -104,6 +104,58 @@ function TossPaymentsLogoPlaceholder() {
   );
 }
 
+interface TossGateViewProps {
+  notice: string;
+  canRetry: boolean;
+  onSdkReady: () => void;
+  onSdkError: () => void;
+  onCancel: () => void;
+  onRetry: () => void;
+}
+
+// ⑧ 토스페이먼츠 게이트 화면. 뜨자마자 Toss 인증창이 열리고(부모가 처리), 이 화면의 [확인]은 취소/실패 뒤 다시 여는 버튼입니다.
+function TossGateView({ notice, canRetry, onSdkReady, onSdkError, onCancel, onRetry }: TossGateViewProps) {
+  return (
+    <div className="min-h-dvh bg-zinc-100">
+      {/* Toss 빌링 인증용 SDK. 이 화면이 뜰 때(⑥ '+계좌 등록하기' 클릭) 불러옵니다. 이미 불러왔으면 다시 받지 않습니다. */}
+      <Script src={TOSS_SDK_URL} onReady={onSdkReady} onError={onSdkError} />
+
+      <section className="mx-auto flex min-h-dvh w-full max-w-[500px] flex-col bg-white px-5 pb-8 pt-24">
+        <p className="text-center text-xl font-medium leading-9 text-zinc-900">
+          계좌 자동충전을 위한 계좌 등록을 위해
+          <br />
+          토스페이먼츠로 잠시 이동합니다.
+        </p>
+
+        <div className="flex flex-1 items-center justify-center">
+          <TossPaymentsLogoPlaceholder />
+        </div>
+
+        {notice && <p className="mb-3 text-center text-sm text-red-500">{notice}</p>}
+
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="flex-1 rounded-md bg-zinc-500 py-4 text-base font-semibold text-white"
+          >
+            취소
+          </button>
+          {/* ⑩ '확인' = Toss 빌링 인증창 다시 열기. SDK 로드 전/여는 중에는 비활성화 */}
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={!canRetry}
+            className="flex-1 rounded-md bg-indigo-600 py-4 text-base font-semibold text-white disabled:cursor-not-allowed disabled:bg-zinc-300"
+          >
+            확인
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default function RegisterAccountPage() {
   // useSearchParams는 Suspense 경계 안에서 써야 합니다 (다른 화면들과 같은 방식)
   return (
@@ -225,6 +277,20 @@ function RegisterAccountContent() {
     }
   }
 
+  // ⑥ "+계좌 등록하기"를 누르면 ⑧ 토스페이먼츠 게이트 화면이 충전계좌 관리 화면 자리에 들어오고, ⑨ "취소"를 누르면 다시 돌아옵니다.
+  if (isTossGateOpen) {
+    return (
+      <TossGateView
+        notice={tossGateNotice}
+        canRetry={isTossSdkReady && !isOpeningBillingAuth}
+        onSdkReady={handleTossScriptReady}
+        onSdkError={handleTossScriptError}
+        onCancel={handleCloseTossGate}
+        onRetry={handleStartBillingAuth}
+      />
+    );
+  }
+
   return (
     <HpointWebviewFrame>
       {/* ③ 충전 계좌 관리 화면 */}
@@ -281,55 +347,6 @@ function RegisterAccountContent() {
       >
         확인
       </button>
-
-      {/* ⑧ 토스페이먼츠 게이트 화면 */}
-      {isTossGateOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="tossGateTitle"
-          className="fixed inset-0 z-50 bg-zinc-100"
-        >
-          {/* Toss 빌링 인증용 SDK. 게이트 화면이 뜰 때(⑥ '+계좌 등록하기' 클릭) 불러옵니다. 이미 불러왔으면 다시 받지 않습니다. */}
-          <Script src={TOSS_SDK_URL} onReady={handleTossScriptReady} onError={handleTossScriptError} />
-
-          <div className="mx-auto flex h-full w-full max-w-[500px] flex-col bg-white px-5 pb-8 pt-24">
-            <p
-              id="tossGateTitle"
-              className="text-center text-xl font-medium leading-9 text-zinc-900"
-            >
-              계좌 자동충전을 위한 계좌 등록을 위해
-              <br />
-              토스페이먼츠로 잠시 이동합니다.
-            </p>
-
-            <div className="flex flex-1 items-center justify-center">
-              <TossPaymentsLogoPlaceholder />
-            </div>
-
-            {tossGateNotice && <p className="mb-3 text-center text-sm text-red-500">{tossGateNotice}</p>}
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={handleCloseTossGate}
-                className="flex-1 rounded-md bg-zinc-500 py-4 text-base font-semibold text-white"
-              >
-                취소
-              </button>
-              {/* ⑩ '확인' 버튼 = Toss 빌링 인증창 다시 열기(취소/실패 후 재시도). SDK 로드 전/여는 중에는 비활성화 */}
-              <button
-                type="button"
-                onClick={handleStartBillingAuth}
-                disabled={!isTossSdkReady || isOpeningBillingAuth}
-                className="flex-1 rounded-md bg-indigo-600 py-4 text-base font-semibold text-white disabled:cursor-not-allowed disabled:bg-zinc-300"
-              >
-                확인
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </HpointWebviewFrame>
   );
 }
