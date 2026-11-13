@@ -1,4 +1,4 @@
-// 충전 완료 화면(/pay/rechargeComplete)의 API 호출을 모은 파일입니다. (rechargePayApi 와 같은 구조)
+// 충전 완료 화면(/pay/rechargePay/complete)의 API 호출을 모은 파일입니다. (rechargePayApi 와 같은 구조)
 
 import { queryOptions } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/apiClient";

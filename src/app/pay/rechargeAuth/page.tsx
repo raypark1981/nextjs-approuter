@@ -14,11 +14,12 @@
 //               ptcoOrigin 등 제휴사가 붙여 준 값(그대로 이어 붙임). 정의는 src/lib/charge-auth-api.ts 참고.
 //
 // 인증이 끝나면(APPROVED) 이 화면이 바로 충전 API(chargeExecute.nhd)를 부르고, 받은 승인원장번호(aprvlLedgNo)를 들고
-// 충전 완료 화면(/pay/rechargeComplete)으로 넘어갑니다. 충전 전/후 포인트 표시와 제휴사에 결과 전달은 그 화면이 합니다.
+// 충전 완료 화면(/pay/rechargePay/complete)으로 넘어갑니다. 충전 전/후 포인트 표시와 제휴사에 결과 전달은 그 화면이 합니다.
 // 충전이 실패하면 이 화면에 머물면서 [다시 시도]를 보여줍니다. (서버는 같은 인증으로 충전을 한 번만 합니다)
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { QRCodeSVG } from "qrcode.react";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
 import PlaceholderQrCode from "@/components/placeholder-qr-code";
 import { isDevelopmentAppEnv } from "@/lib/app-hosts";
@@ -62,7 +63,7 @@ export default function RechargeAuthPage() {
 }
 
 // ▶ 옮기는 순서 (함수와 useEffect 기준. 위에서 아래로 만들면 앞 단계가 뒤 단계에 쓰이도록 정리했습니다)
-//   0. 먼저 상수/타입(AuthPhase)과 useState/useRef(authId, authPhase, expiresAtMs, nowMs, noticeMessage, isBusy, pollFailureCountRef)를 만든다
+//   0. 먼저 상수/타입(AuthPhase)과 useState/useRef(authId, authPhase, expiresAtMs, nowMs, qrValue, noticeMessage, isBusy, pollFailureCountRef)를 만든다
 //   1. formatRemainTime        2. applyStatus            3. useEffect 폴링          4. useEffect 타이머
 //   5. handleCheckNow          6. handleResend           7. handleApproveForTest    8. runCharge
 //   9. useEffect 충전 실행(인증 완료 시)                  10. 마지막에 화면(return) - 충전 중 화면 → 대기 화면 순서
@@ -86,6 +87,10 @@ function RechargeAuthContent() {
   const [expiresAtMs, setExpiresAtMs] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(0);
 
+  // [클라이언트 state] QR(바코드)로 그릴 값. 상태 조회(chargeAuthStatus) 응답으로 받고, 아직 못 받았으면 null 입니다. (그동안은 자리표시 그림)
+  // 승인/만료 응답에는 값이 없지만, 만료 후에도 흐리게 보이도록 마지막으로 받은 값을 그대로 둡니다.
+  const [qrValue, setQrValue] = useState<string | null>(null);
+
   // [클라이언트 state] 화면에 보여줄 안내 문구 / 버튼 요청이 진행 중인지(중복 클릭 방지)
   // 앱 푸시를 못 보냈으면(pushYn=N) 처음부터 QR 인증을 안내합니다.
   const [noticeMessage, setNoticeMessage] = useState(() => {
@@ -108,6 +113,10 @@ function RechargeAuthContent() {
   // 서버가 알려 준 상태를 화면 state에 반영합니다. (폴링과 [인증 완료] 버튼이 같이 씁니다)
   function applyStatus(statusResult: ChargeAuthStatusResult) {
     pollFailureCountRef.current = 0;
+
+    if (statusResult.qrValue !== undefined) {
+      setQrValue(statusResult.qrValue);
+    }
 
     if (statusResult.status === "APPROVED") {
       setAuthPhase("APPROVED");
@@ -250,6 +259,7 @@ function RechargeAuthContent() {
       setNowMs(currentMs);
       setExpiresAtMs(currentMs + authResult.remainSec * 1000);
       pollFailureCountRef.current = 0;
+      setQrValue(authResult.qrValue);
       setAuthId(authResult.authId);
       setAuthPhase("WAITING");
       setNoticeMessage(
@@ -303,7 +313,7 @@ function RechargeAuthContent() {
       nextParams.delete(ACNT_SEQ_PARAM);
       nextParams.delete(PUSH_YN_PARAM);
       nextParams.set(APRVL_LEDG_NO_PARAM, chargeResult.aprvlLedgNo);
-      router.replace(`/pay/rechargeComplete?${nextParams.toString()}`);
+      router.replace(`/pay/rechargePay/complete?${nextParams.toString()}`);
     } catch (error) {
       console.error("[클라이언트] 충전 실행 실패", error);
       setNoticeMessage(error instanceof Error ? error.message : "충전 처리 중 오류가 발생했어요.");
@@ -373,7 +383,7 @@ function RechargeAuthContent() {
 
       <section className="mt-8 flex flex-col items-center">
         <div className={`rounded-xl border border-zinc-200 bg-white p-4 ${isExpiredOrError ? "opacity-30" : ""}`}>
-          <PlaceholderQrCode />
+          {qrValue === null ? <PlaceholderQrCode /> : <QRCodeSVG value={qrValue} size={176} />}
         </div>
         <p
           aria-label="인증 남은 시간"

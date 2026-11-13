@@ -220,8 +220,8 @@ H.Point 쪽(`nextjs-approuter`)을 먼저 띄운 상태에서 확인하세요.
 
 | API (`NEXT_PUBLIC_JAVA_API_HOST` + `/mmall/pe/peb/`) | 하는 일 |
 |---|---|
-| `chargeAuthPush` | 요청: `{mcustNo, chrgAmt, acntSeq}` (은행명/계좌번호는 보내지 않고 **서버가 `acntSeq`로 이 고객의 충전계좌를 조회**해 푸시 문구를 만든다. 없는/남의/삭제된 계좌면 실패). 인증 요청번호(authId) 생성 + DB 시각을 인증 시작 시각으로 저장(TTL) + 앱 푸시 발송. 응답: authId, 남은 시간(180초), 푸시 문구, 푸시 발송 여부(`pushYn`), QR 값 |
-| `chargeAuthStatus` | 인증 상태 폴링: `PENDING` / `APPROVED` / `EXPIRED` + 남은 초 |
+| `chargeAuthPush` | 요청: `{mcustNo, chrgAmt, acntSeq}` (은행명/계좌번호는 보내지 않고 **서버가 `acntSeq`로 이 고객의 충전계좌를 조회**해 푸시 문구를 만든다. 없는/남의/삭제된 계좌면 실패). 인증 요청번호(authId) 생성 + DB 시각을 인증 시작 시각으로 저장(TTL) + 앱 푸시 발송. 응답: authId, 남은 시간(180초), 푸시 문구, 푸시 발송 여부(`pushYn`), QR 값(`qrValue` = `hpoint://chrgAuthPtnr?msg={YYYY.MM.dd} 등록하신\n{은행명(끝3자리)} 계좌에서 {금액}원을 충전합니다.&vlidEndDtm={인증 시작 DB시각+180초, yyyyMMddHHmmss}`, msg는 퍼센트 인코딩) |
+| `chargeAuthStatus` | 인증 상태 폴링: `PENDING` / `APPROVED` / `EXPIRED` + 남은 초 + **`qrValue`(`PENDING`일 때만)**. 화면은 이 값으로 QR을 그린다(`qrcode.react`). 값은 푸시 요청 때 만들어 Redis에 저장해 둔 것이라 새로고침/다시 보내기 후에도 같은 방식으로 받는다 |
 | `chargeExecute` | 요청: `{authId}`. 인증이 끝난(`APPROVED`) 요청으로 충전하고 **승인원장번호 `aprvlLedgNo`** 를 돌려준다. 같은 authId로 여러 번 불러도 충전은 한 번만(Redis 잠금 + 저장된 번호 재사용). 지금은 로컬 더미 충전(원장 두 테이블에 직접 INSERT, 충전 전 포인트는 고정 2,000P)이고 회사에서는 실제 충전 호출로 바꾼다 |
 | `chargeResult` | 충전 완료 화면용. 요청: `{mcustNo, aprvlLedgNo}`. `AP_TRAN_LEDG_DTL`(`BEF_RMND_PNT`, 충전건 `TRAN_TYPE_GBCD='10'`)과 `AP_TRAN_LEDG_PTC_DTL`(`OCRN_PNT`, 여러 건이면 `REG_DTM` 최신 1건)을 읽어 `{chargeAmount, beforePnt, afterPnt}` 반환 (충전 후 = 충전 전 + 충전된 포인트) |
 | `chargeAuthApproveTest` | **테스트용.** 앱 인증 없이 승인 처리 (화면의 `[개발용]` 버튼, `local`/`dev` 환경에서만 보임) |
@@ -231,10 +231,10 @@ H.Point 쪽(`nextjs-approuter`)을 먼저 띄운 상태에서 확인하세요.
   한 row는 인증 요청 한 건에만 쓰인다. 자세한 내용과 회사 프로젝트에 옮길 때 채울 곳은 java-goods-legacy 의 `docs/todo/충전인증_앱푸시_더미API_작업정리.md`.
 - [인증 완료]는 "자동 인증 처리가 안 될 때" 지금 상태를 한 번 더 확인하는 버튼이다. 아직이면 안내만 나온다.
 - 만료되면 [인증 다시 보내기]로 새 푸시를 보내고 새 authId로 다시 폴링한다. 푸시 발송이 실패하면(`pushYn=N`) "QR 코드로 인증해주세요" 안내가 뜬다.
-- 완료(`APPROVED`)되면 인증 화면이 **바로 `chargeExecute`를 한 번 부르고**("충전을 진행하고 있어요" 안내), 받은 `aprvlLedgNo`를 붙여 `router.replace('/pay/rechargeComplete?aprvlLedgNo=...&(ptcoOrigin 등))` 로 충전 완료 화면(H_ETC_CHA1_170)으로 보낸다. 충전 금액/계좌/authId는 주소에서 뺀다. 충전이 실패하면 인증 화면에 머물며 [다시 시도]가 나온다.
-- 충전 완료 화면(`/pay/rechargeComplete`)은 `chargeResult`로 "+100,000P / 충전 전 / 충전 후"를 보여주고, [확인]이 제휴사에 `recharge / SUCCESS`(`chargeAmount`는 서버가 읽은 값)를 postMessage로 보낸 뒤 창을 닫는다. 설계도 10번의 "다시 주문서로 돌아갑니다" 자동 복귀는 만들지 않았다(확인 필요). 충전 실패 시 제휴사에 `FAIL`을 보내는 분기도 아직 없다.
+- 완료(`APPROVED`)되면 인증 화면이 **바로 `chargeExecute`를 한 번 부르고**("충전을 진행하고 있어요" 안내), 받은 `aprvlLedgNo`를 붙여 `router.replace('/pay/rechargePay/complete?aprvlLedgNo=...&(ptcoOrigin 등))` 로 충전 완료 화면(H_ETC_CHA1_170)으로 보낸다. 충전 금액/계좌/authId는 주소에서 뺀다. 충전이 실패하면 인증 화면에 머물며 [다시 시도]가 나온다.
+- 충전 완료 화면(`/pay/rechargePay/complete`)은 `chargeResult`로 "+100,000P / 충전 전 / 충전 후"를 보여주고, [확인]이 제휴사에 `recharge / SUCCESS`(`chargeAmount`는 서버가 읽은 값)를 postMessage로 보낸 뒤 창을 닫는다. 설계도 10번의 "다시 주문서로 돌아갑니다" 자동 복귀는 만들지 않았다(확인 필요). 충전 실패 시 제휴사에 `FAIL`을 보내는 분기도 아직 없다.
 - 로컬 DB에 원장 두 테이블이 없어서 축소판 DDL을 `java-goods-legacy/docs/sql/local-charge-ledger-tables.sql` 에 두었다. (회사 DB에는 이미 있음)
-- QR은 실제 QR이 아니라 자리표시 그림이다 (`src/components/placeholder-qr-code.tsx`).
+- QR은 상태 조회 응답의 `qrValue`로 `QRCodeSVG`가 그린다. 첫 응답이 오기 전까지만 자리표시 그림(`src/components/placeholder-qr-code.tsx`)이 보인다.
 - 아직 없는 것: 실제 충전 처리(지금은 더미), 푸시 클릭 시 앱 인증 화면(14번), 앱 웹뷰에서의 동작.
 
 ## 예약충전 화면에서 계좌 등록 (`rsvChrgYn`)

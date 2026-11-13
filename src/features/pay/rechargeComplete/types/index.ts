@@ -1,4 +1,4 @@
-// 충전 완료 화면(/pay/rechargeComplete)이 쓰는 API 응답 타입.
+// 충전 완료 화면(/pay/rechargePay/complete)이 쓰는 API 응답 타입.
 
 // 충전 결과 조회 응답 (chargeResult.nhd)
 export interface ChargeResult {

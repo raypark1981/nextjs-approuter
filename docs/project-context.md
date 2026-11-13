@@ -66,7 +66,7 @@
 
 - `src/app/etc/toss-gate/direct-result/page.tsx` — `result` → 자바 리다이렉트 → `complete` 대신,
   착지 페이지가 axios로 자바의 `billingAuthComplete.nhd`(JSON API)를 직접 호출해서 그 자리에서
-  결과를 보여주는 "실험판". 지금 `toss-gate/page.tsx`의 `TOSS_RESULT_LANDING_PATH`가 이 경로를
+  결과를 보여주는 "실험판". 지금 `src/lib/toss-billing-auth.ts`의 `TOSS_RESULT_LANDING_PATH`가 이 경로를
   가리키고 있고, 문제가 생기면 그 상수만 `/etc/toss-gate/result`로 되돌리면 기존 방식으로 복귀합니다.
 
 ## H.Point 결제충전 연동 가이드 기반 화면

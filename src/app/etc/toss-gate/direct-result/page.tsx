@@ -14,7 +14,7 @@
 //  - 실패/취소: 이유를 보여주고 [계좌 관리로 돌아가기] 버튼을 누르면 돌아갑니다.
 // 돌아갈 주소는 URL 파라미터로 받지 않고 register-account-flow.ts에 고정해 둡니다. (open redirect 방지)
 //
-// [되돌리는 방법] 이 방식이 잘 안 되면 ../page.tsx의 TOSS_RESULT_LANDING_PATH 상수만
+// [되돌리는 방법] 이 방식이 잘 안 되면 src/lib/toss-billing-auth.ts의 TOSS_RESULT_LANDING_PATH 상수만
 // "/etc/toss-gate/result"로 되돌리세요 - 그러면 기존에 검증된 리다이렉트 경유 방식
 // (result/complete 페이지 + 자바 billingAuthResult.nhd)으로 바로 복귀됩니다. 그 파일들은
 // 전부 그대로 남겨뒀습니다.

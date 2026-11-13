@@ -9,6 +9,9 @@ export interface ChargeAuthStatusResult {
   status: ChargeAuthStatus;
   // 인증 남은 시간(초)
   remainSec: number;
+  // QR(바코드)로 만들 값. 인증 대기(PENDING)일 때만 내려오고, 승인/만료 응답에는 없습니다.
+  // hpoint://chrgAuthPtnr?msg=(퍼센트 인코딩된 안내 문구)&vlidEndDtm=(만료 시각 yyyyMMddHHmmss)
+  qrValue?: string;
 }
 
 // 충전 실행 응답 (chargeExecute.nhd). 승인원장번호로 충전 완료 화면이 충전 전/후 포인트를 조회합니다.

@@ -21,7 +21,7 @@ export const ACNT_SEQ_PARAM = "acntSeq";
 // 앱 푸시 발송 결과("Y"/"N"). 푸시가 실패했어도 QR로 인증할 수 있어서, 인증 화면이 안내 문구만 띄웁니다.
 export const PUSH_YN_PARAM = "pushYn";
 
-// 충전이 끝난 뒤 /pay/rechargeAuth → /pay/rechargeComplete 로 넘어갈 때 URL에 싣는 승인원장번호 파라미터 이름.
+// 충전이 끝난 뒤 /pay/rechargeAuth → /pay/rechargePay/complete 로 넘어갈 때 URL에 싣는 승인원장번호 파라미터 이름.
 // 충전 완료 화면이 이 번호로 충전 전/후 포인트를 조회합니다.
 export const APRVL_LEDG_NO_PARAM = "aprvlLedgNo";
 

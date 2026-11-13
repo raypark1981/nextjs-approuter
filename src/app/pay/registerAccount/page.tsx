@@ -6,24 +6,31 @@
 // 아래 주석의 ①~⑩ 번호는 가이드의 화면 설계(번호별 동작 표)에 붙은 번호와 같습니다.
 //
 // 지금은 화면 구성, "계좌 등록하기 → 토스 게이트 화면 → 취소/확인" 전환,
-// ⑩ [확인] → /etc/toss-gate 로 같은 창 이동(location.href), 토스 인증이 끝나면 이 화면으로 돌아오고
+// ⑥ [+계좌 등록하기]로 토스 게이트 화면이 뜨면 Toss SDK를 불러오고(<Script>), SDK가 준비되는 즉시 별도 화면(/etc/toss-gate)을 거치지 않고
+// 바로 Toss 빌링 인증창을 엽니다. 게이트의 [확인]은 인증창을 취소/실패한 뒤 다시 시도하는 버튼으로 남아 있습니다.
+// (둘 다 [+계좌 등록하기] 클릭에서 이어진 호출이라 브라우저가 막지 않는지는 src/lib/toss-billing-auth.ts 설명 참고)
+// 토스 인증이 끝나면 이 화면으로 돌아오고
 // (?registerResult=SUCCESS|FAIL → 안내 문구 + 방금 등록한 계좌 한 줄), 그리고 ⑦ [확인]이
 // 결과를 제휴사에 postMessage로 전달하고 창을 닫는 동작이 있습니다. (docs/postmessage-guide.md 참고)
 // 나머지(계좌 목록 조회 API)는 아직 없어서, 돌아왔을 때 보이는 새 계좌는 샘플 한 줄입니다.
-// ptcoOrigin 파라미터는 [확인]을 누를 때 읽고, ptcdId / ptcoChId / clientEnv는 지금은 읽지 않고
-// 토스 게이트로 이동할 때 그대로 이어 붙이기만 합니다.
+// ptcoOrigin 파라미터는 [확인]을 누를 때 읽고, ptcdId / ptcoChId / clientEnv 는 지금은 읽지 않고
+// 토스 인증이 끝나고 돌아올 주소에 그대로 이어 붙이기만 합니다.
 
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Script from "next/script";
 import BankLogo from "@/components/bank-logo";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
 import { describeSendFailReason, sendResultAndClose } from "@/lib/partner-message";
-import { TOSS_GATE_URL } from "@/lib/app-hosts";
 import { REGISTER_RESULT_PARAM } from "@/lib/register-account-flow";
+import { isTossSdkLoaded, startTossBillingAuth, TOSS_SDK_URL } from "@/lib/toss-billing-auth";
 
 interface ChargeAccount {
   accountSeq: number;
   bankName: string;
+  // ④-1 은행 로고. 서버(충전계좌 목록)가 imgPath(이미지 경로)/imgNm(파일명)로 내려줍니다. 없으면 색깔 동그라미로 대신합니다.
+  imgPath?: string | null;
+  imgNm?: string | null;
   // ④-2 은행명, 계좌번호(끝 4자리 제외 * 표시) - 이미 마스킹된 값이 내려온다고 가정합니다.
   maskedAccountNumber: string;
   // ④-3 계좌 관리 순위. 1/2순위가 "사용" 계좌이고, null이면 "미사용" 계좌입니다.
@@ -57,7 +64,7 @@ function ChargeAccountRow({ account }: { account: ChargeAccount }) {
   return (
     <li className="flex items-center gap-3 border-b border-zinc-200 py-4">
       {/* ④-1 충전계좌 은행 로고 / ④-4 미사용 계좌는 로고 컬러를 비활성(회색)으로 */}
-      <BankLogo bankName={account.bankName} isActive={isActive} />
+      <BankLogo bankName={account.bankName} isActive={isActive} imgPath={account.imgPath} imgNm={account.imgNm} />
 
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-zinc-900">
@@ -108,7 +115,8 @@ export default function RegisterAccountPage() {
 
 function RegisterAccountContent() {
   // 토스 인증을 마치고 돌아왔을 때 URL에 붙어 오는 결과("SUCCESS" | "FAIL"). 처음 열었을 땐 null입니다.
-  const registerResult = useSearchParams().get(REGISTER_RESULT_PARAM);
+  const searchParams = useSearchParams();
+  const registerResult = searchParams.get(REGISTER_RESULT_PARAM);
   const displayedAccounts =
     registerResult === "SUCCESS"
       ? [...sampleChargeAccounts, justRegisteredSampleAccount]
@@ -118,27 +126,73 @@ function RegisterAccountContent() {
   // ⑥ "+계좌 등록하기"를 누르면 true, ⑨ "취소"를 누르면 false가 됩니다.
   const [isTossGateOpen, setIsTossGateOpen] = useState(false);
 
-  // [클라이언트 함수] ⑥ '+계좌 등록하기' 클릭 시 '토스페이먼츠 게이트' 화면 노출
+  // [클라이언트 state] Toss SDK(<Script>) 로드가 끝났는지 여부. 끝나기 전엔 게이트의 [확인]을 눌러도 인증창을 못 열어서 비활성화합니다.
+  const [isTossSdkReady, setIsTossSdkReady] = useState(false);
+
+  // [클라이언트 state] 게이트 화면에 보여줄 안내 문구 (SDK 로드 실패, 인증창 열기 실패, 사용자 취소 등)
+  const [tossGateNotice, setTossGateNotice] = useState("");
+
+  // [클라이언트 state] 인증창을 여는 중인지 여부. 여는 동안 [확인]을 또 누르지 못하게 막습니다.
+  const [isOpeningBillingAuth, setIsOpeningBillingAuth] = useState(false);
+
+  // [클라이언트 ref] [+계좌 등록하기]를 눌렀을 때 SDK가 아직 안 와서, SDK가 준비되면 인증창을 바로 열어야 하는 상태인지.
+  // ref인 이유: 화면에 보여주는 값이 아니고, <Script onReady> 가 다시 불려도(게이트를 닫았다 다시 열 때) 인증창이 두 번 열리면 안 되기 때문입니다.
+  const startAuthWhenSdkReadyRef = useRef(false);
+
+  // [클라이언트 함수] Toss SDK(<Script>) 로드가 끝나면 부릅니다. [+계좌 등록하기]에서 기다리고 있었다면 인증창을 바로 엽니다.
+  function handleTossScriptReady() {
+    if (!isTossSdkLoaded()) {
+      setTossGateNotice("Toss SDK 로드에 실패했습니다. 새로고침 해주세요.");
+      return;
+    }
+
+    setIsTossSdkReady(true);
+
+    if (startAuthWhenSdkReadyRef.current) {
+      startAuthWhenSdkReadyRef.current = false;
+      void handleStartBillingAuth();
+    }
+  }
+
+  function handleTossScriptError() {
+    setTossGateNotice("Toss SDK 스크립트를 불러오지 못했습니다. 네트워크 상태를 확인해주세요.");
+  }
+
+  // [클라이언트 함수] ⑥ '+계좌 등록하기' 클릭 시 '토스페이먼츠 게이트' 화면 노출 + Toss 인증창 바로 열기
+  // SDK가 이미 있으면(두 번째부터) 이 클릭 안에서 바로 열고, 아직 없으면 로드가 끝나는 순간(handleTossScriptReady) 엽니다.
   function handleOpenTossGate() {
+    setTossGateNotice("");
     setIsTossGateOpen(true);
+
+    if (isTossSdkLoaded()) {
+      void handleStartBillingAuth();
+    } else {
+      startAuthWhenSdkReadyRef.current = true;
+    }
   }
 
   // [클라이언트 함수] ⑨ '취소' 버튼 클릭 시 창 닫기
   // 가이드의 "창 닫기"가 이 게이트 화면만 닫는 건지 팝업 전체를 닫는 건지 불분명해서,
   // 우선 게이트 화면만 닫고 충전 계좌 관리 화면으로 돌아가도록 만들었습니다.
   function handleCloseTossGate() {
+    startAuthWhenSdkReadyRef.current = false;
     setIsTossGateOpen(false);
   }
 
-  // [클라이언트 함수] ⑩ 토스 게이트의 '확인' 클릭 → 토스 계좌 인증 화면(/etc/toss-gate)으로 같은 창에서 이동
-  // 팝업을 새로 열지 않고 지금 창을 그대로 이동시킵니다. (이 화면은 이미 제휴사가 연 팝업/웹뷰 안에 있음)
-  // 현재 주소의 쿼리(ptcoOrigin, clientEnv 등)를 그대로 이어 붙여서, 이동한 뒤에도 값을 잃지 않게 합니다.
-  // toss-gate 호스트는 NEXT_PUBLIC_APP_ENV(local/dev → localhost, 그 외 → 운영)에 따라 app-hosts.ts가 고릅니다.
-  function handleMoveToTossGate() {
-    // 상대 경로("/etc/toss-gate")든 전체 주소("https://호스트/etc/toss-gate")든 같은 코드로 처리되도록 URL 객체로 만듭니다.
-    const tossGateUrl = new URL(TOSS_GATE_URL, window.location.origin);
-    tossGateUrl.search = window.location.search;
-    window.location.href = tossGateUrl.toString();
+  // [클라이언트 함수] Toss 빌링 인증창을 엽니다. 게이트가 뜰 때 자동으로, 그리고 ⑩ 게이트의 '확인'(다시 시도) 클릭 때 부릅니다.
+  // 인증이 끝나면 Toss 가 착지 화면(/etc/toss-gate/direct-result)으로 보내고,
+  // 그 화면이 빌링키를 발급한 뒤 이 화면으로 돌아옵니다. (ptcoOrigin, clientEnv 등 현재 주소의 흐름 값은 startTossBillingAuth 가 이어 붙임)
+  async function handleStartBillingAuth() {
+    setTossGateNotice("");
+    setIsOpeningBillingAuth(true);
+
+    try {
+      await startTossBillingAuth(searchParams);
+    } catch (error) {
+      setTossGateNotice(error instanceof Error ? error.message : "빌링 인증창을 여는 중 오류가 발생했습니다.");
+    } finally {
+      setIsOpeningBillingAuth(false);
+    }
   }
 
   // [클라이언트 state] 결과를 제휴사에 전달하지 못했을 때 보여줄 안내 문구
@@ -236,6 +290,9 @@ function RegisterAccountContent() {
           aria-labelledby="tossGateTitle"
           className="fixed inset-0 z-50 bg-zinc-100"
         >
+          {/* Toss 빌링 인증용 SDK. 게이트 화면이 뜰 때(⑥ '+계좌 등록하기' 클릭) 불러옵니다. 이미 불러왔으면 다시 받지 않습니다. */}
+          <Script src={TOSS_SDK_URL} onReady={handleTossScriptReady} onError={handleTossScriptError} />
+
           <div className="mx-auto flex h-full w-full max-w-[500px] flex-col bg-white px-5 pb-8 pt-24">
             <p
               id="tossGateTitle"
@@ -250,6 +307,8 @@ function RegisterAccountContent() {
               <TossPaymentsLogoPlaceholder />
             </div>
 
+            {tossGateNotice && <p className="mb-3 text-center text-sm text-red-500">{tossGateNotice}</p>}
+
             <div className="flex gap-3">
               <button
                 type="button"
@@ -258,11 +317,12 @@ function RegisterAccountContent() {
               >
                 취소
               </button>
-              {/* ⑩ '확인' 버튼 클릭 시 '토스 결제 화면'으로 이동 (/etc/toss-gate, 같은 창에서 location.href 이동) */}
+              {/* ⑩ '확인' 버튼 = Toss 빌링 인증창 다시 열기(취소/실패 후 재시도). SDK 로드 전/여는 중에는 비활성화 */}
               <button
                 type="button"
-                onClick={handleMoveToTossGate}
-                className="flex-1 rounded-md bg-indigo-600 py-4 text-base font-semibold text-white"
+                onClick={handleStartBillingAuth}
+                disabled={!isTossSdkReady || isOpeningBillingAuth}
+                className="flex-1 rounded-md bg-indigo-600 py-4 text-base font-semibold text-white disabled:cursor-not-allowed disabled:bg-zinc-300"
               >
                 확인
               </button>
