@@ -141,7 +141,7 @@ H.Point 쪽에서 계열사에 제공하는 "결제충전 연동 가이드"(Conf
 
 | URL | 파일 | 상태 |
 |---|---|---|
-| `/etc/autoPay-invite` | `src/app/etc/autoPay-invite/page.tsx` | 화면 완료. PC=QR(**자리표시**, 스캔 안 됨), 모바일=스토어 버튼(링크 `#`). `scheme` 파라미터는 아직 안 읽음 |
+| `/etc/autoPay-invite` | `src/app/etc/autoPay-invite/page.tsx` | PC=`auto-pay-invite-pc-view.tsx`(QR **자리표시**, 스캔 안 됨), 모바일=`auto-pay-invite-mobile-view.tsx`(H_ETC_CHA1_100: h.point앱 이동 안내 + Google Play/App Store 버튼, 딥링크 `#` **미정**). 화면이 뜨면 `autoChargeInquiry.nhd` 로 `AUTO_CHRG_YN` 을 2초마다 폴링(`features/etc/autoPayInvite`)하고, `Y`가 되면 `autoChargeSetting / SUCCESS` 를 postMessage 로 보내고 창을 닫는다. X 버튼은 `CANCEL`. 앱 딥링크/`scheme` 처리/SSO 는 아직 없음 |
 | `/pay/registerAccount` | `src/app/pay/registerAccount/page.tsx` | 화면 완료. 6번(+계좌 등록하기)→8번(게이트)→9번(취소)로 돌아오기만 동작. 7번·10번 [확인]은 동작 없음. 계좌 목록은 샘플 데이터 |
 | `/pay/rechargePay` | `src/app/pay/rechargePay/page.tsx` | 충전 화면 완료. 키패드/빠른 금액/지우기, 충전 가능 금액 초과 안내, ④ [?] → 유의사항 팝업 열고 닫기, [충전하기] → 앱 푸시 가상 발송 후 `/pay/rechargeAuth`로 이동. 충전 한도·잔액·계좌는 샘플, 유의사항 문구는 자리표시 |
 | (공통 틀) | `src/components/hpoint-webview-frame.tsx` | H.Point 로고 헤더 + 폭 최대 500px 중앙 정렬 |

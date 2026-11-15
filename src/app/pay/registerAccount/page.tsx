@@ -21,7 +21,7 @@ import { useSearchParams } from "next/navigation";
 import Script from "next/script";
 import BankLogo from "@/components/bank-logo";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
-import { describeSendFailReason, sendResultAndClose } from "@/lib/partner-message";
+import { NO_RECEIVER_NOTICE, sendResultAndClose } from "@/lib/partner-message";
 import { REGISTER_RESULT_PARAM } from "@/lib/register-account-flow";
 import { isTossSdkLoaded, startTossBillingAuth, TOSS_SDK_URL } from "@/lib/toss-billing-auth";
 
@@ -251,36 +251,32 @@ function RegisterAccountContent() {
   const [sendFailNotice, setSendFailNotice] = useState("");
 
   // [클라이언트 함수] ⑦ '확인' 버튼 클릭 → 변경내용(1순위 연동계좌)을 제휴사 주문서에 postMessage로 전달하고 창을 닫습니다.
-  // (연동 가이드의 sendResultAndClose) 제휴사 주소는 제휴사가 팝업을 열 때 붙여 준 ptcoOrigin 파라미터입니다.
+  // (연동 가이드의 sendResultAndClose) 제휴사 주소는 sendResultAndClose 가 URL 의 ptcoOrigin 파라미터에서 직접 읽습니다.
   function handleConfirm() {
-    const partnerOrigin = new URLSearchParams(window.location.search).get("ptcoOrigin");
     const priorityOneAccount = sampleChargeAccounts.find((account) => account.priority === 1);
 
-    const sendResult = sendResultAndClose(
-      {
-        action: "registerAccount",
-        result: "SUCCESS",
-        data: {
-          linkedAccount: {
-            bankName: priorityOneAccount?.bankName,
-            // 계좌번호는 이미 마스킹된 "****7392" 형태에서 끝 4자리만 전달합니다.
-            acntNoLast4: priorityOneAccount?.maskedAccountNumber.slice(-4),
-          },
+    const sendChannel = sendResultAndClose({
+      action: "registerAccount",
+      result: "SUCCESS",
+      data: {
+        linkedAccount: {
+          bankName: priorityOneAccount?.bankName,
+          // 계좌번호는 이미 마스킹된 "****7392" 형태에서 끝 4자리만 전달합니다.
+          acntNoLast4: priorityOneAccount?.maskedAccountNumber.slice(-4),
         },
       },
-      partnerOrigin,
-    );
+    });
 
-    if (!sendResult.ok) {
-      // 직접 접속했거나 허용되지 않은 ptcoOrigin이면 전달하지 못합니다. 조용히 아무 일도 안 일어나면 헷갈리니 안내합니다.
-      setSendFailNotice(describeSendFailReason(sendResult.reason));
+    if (sendChannel === "NONE") {
+      // 직접 접속해서 전달할 곳이 없습니다. 조용히 아무 일도 안 일어나면 헷갈리니 안내합니다.
+      setSendFailNotice(NO_RECEIVER_NOTICE);
     }
   }
 
   // ⑥ "+계좌 등록하기"를 누르면 ⑧ 토스페이먼츠 게이트 화면이 충전계좌 관리 화면 자리에 들어오고, ⑨ "취소"를 누르면 다시 돌아옵니다.
   if (isTossGateOpen) {
     return (
-      <TossGateView
+      <   TossGateView
         notice={tossGateNotice}
         canRetry={isTossSdkReady && !isOpeningBillingAuth}
         onSdkReady={handleTossScriptReady}

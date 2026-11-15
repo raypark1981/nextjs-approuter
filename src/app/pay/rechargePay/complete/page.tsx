@@ -15,7 +15,7 @@ import { useSearchParams } from "next/navigation";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
 import { useChargeResult } from "@/features/pay/rechargeComplete/hook/useRechargeComplete";
 import { APRVL_LEDG_NO_PARAM, TEST_MCUST_NO } from "@/lib/charge-auth-api";
-import { describeSendFailReason, sendResultAndClose } from "@/lib/partner-message";
+import { NO_RECEIVER_NOTICE, sendResultAndClose } from "@/lib/partner-message";
 
 // 포인트를 "100,000P" 모양으로 바꿉니다.
 function formatPoint(point: number): string {
@@ -47,16 +47,15 @@ function RechargeCompleteContent() {
       return;
     }
 
-    const partnerOrigin = searchParams.get("ptcoOrigin");
+    const sendChannel = sendResultAndClose({
+      action: "recharge",
+      result: "SUCCESS",
+      data: { chargeAmount: chargeResultQuery.data.chargeAmount },
+    });
 
-    const sendResult = sendResultAndClose(
-      { action: "recharge", result: "SUCCESS", data: { chargeAmount: chargeResultQuery.data.chargeAmount } },
-      partnerOrigin,
-    );
-
-    if (!sendResult.ok) {
-      // 직접 접속했거나 허용되지 않은 ptcoOrigin이면 전달하지 못합니다. 조용히 아무 일도 안 일어나면 헷갈리니 안내합니다.
-      setNoticeMessage(describeSendFailReason(sendResult.reason));
+    if (sendChannel === "NONE") {
+      // 직접 접속해서 전달할 곳이 없습니다. 조용히 아무 일도 안 일어나면 헷갈리니 안내합니다.
+      setNoticeMessage(NO_RECEIVER_NOTICE);
     }
   }
 
