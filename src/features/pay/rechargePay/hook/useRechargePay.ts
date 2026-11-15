@@ -4,8 +4,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { rechargePayApi } from "../services/rechargePayApi";
 
 // 충전 화면 초기 설정값 조회
-export function useChargeInit(mcustNo: string) {
-  return useQuery(rechargePayApi.chargeInit(mcustNo));
+export function useChargeInit() {
+  return useQuery(rechargePayApi.chargeInit());
 }
 
 // 충전 인증 요청(앱 푸시 발송). 호출은 mutateAsync(request).

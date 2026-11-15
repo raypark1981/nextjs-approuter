@@ -11,17 +11,19 @@
 //
 // 아직 없는 것(정해지면 채울 곳):
 //  - 앱 딥링크 / 스토어 주소 (모바일 화면 버튼)  - URL 의 scheme 파라미터로 앱 스키마 호출, 앱 미설치 판별
-//  - 웹뷰 로그인 SSO 처리 (지금은 회원번호를 테스트용 고정값으로 씁니다)
+//  - 웹뷰 로그인 SSO 처리 (회원번호는 요청에 싣지 않고 서버가 로그인 정보로 압니다. 테스트 서버는 자바에 고정값)
 
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import AutoPayInviteMobileView from "@/components/auto-pay-invite/auto-pay-invite-mobile-view";
 import AutoPayInvitePcView from "@/components/auto-pay-invite/auto-pay-invite-pc-view";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
-import { useAutoChargeYnPolling } from "@/features/etc/autoPayInvite/hook/useAutoPayInvite";
-import { TEST_MCUST_NO } from "@/lib/charge-auth-api";
+import { useAutoChargeYn } from "@/features/etc/autoPayInvite/hook/useAutoPayInvite";
 import { NO_RECEIVER_NOTICE, sendResultAndClose } from "@/lib/partner-message";
 
 type DeviceKind = "pc" | "mobile";
+
+// 앱에서 자동충전 설정이 끝났는지 확인하는 주기. 연동 가이드: "자동충전결제 ON 여부 폴링 계속 진행(2초)"
+const AUTO_CHARGE_POLLING_INTERVAL_MS = 2000;
 
 // 화면 "폭"이 아니라 User-Agent로 PC/모바일을 구분합니다.
 // 가이드상 PC 팝업은 500px 폭이라, 폭 기준으로 나누면 PC 팝업이 모바일로 잘못 판별되기 때문입니다.
@@ -59,8 +61,9 @@ function AutoPayInviteContent() {
   // [클라이언트] 접속 기기 종류. null이면 아직 모르는 상태라 PC/모바일 화면 자리를 비워 둡니다.
   const deviceKind = useDeviceKind();
 
-  // 임시 확인 TODO 회원번호는 로그인 세션(SSO)에서 받아야 하지만 지금은 로그인이 없어서 테스트용 고정값을 씁니다.
-  const autoChargeYnQuery = useAutoChargeYnPolling(TEST_MCUST_NO);
+  // 회원번호는 보내지 않습니다. 로그인한 상태로 호출하므로 서버가 로그인 정보에서 압니다.
+  // 훅은 enabled: false 라서 저절로 묻지 않고, 아래 폴링 effect 가 refetch 를 부릅니다.
+  const { data: autoChargeYn, refetch: refetchAutoChargeYn } = useAutoChargeYn();
 
   // [클라이언트 state] 결과를 제휴사에 전달하지 못했을 때 보여줄 안내 문구
   const [sendFailNotice, setSendFailNotice] = useState("");
@@ -87,15 +90,54 @@ function AutoPayInviteContent() {
     }
   }
 
+  // [폴링] 화면이 떠 있는 동안 2초마다 자동충전 사용 여부를 묻고, "Y"가 되면(앱에서 설정 완료) 멈춥니다.
+  // 사용자가 H.Point 앱으로 넘어가 이 웹뷰가 뒤에 있어도 타이머는 계속 돕니다. (브라우저가 뒤 탭의 타이머를 늦출 수는 있습니다)
+  useEffect(() => {
+    let isRequesting = false;
+    let isStopped = false;
+
+    // 이전 요청이 끝나기 전에는 다음 요청을 보내지 않습니다. 서버가 느릴 때 요청이 쌓이는 것을 막습니다.
+    // refetch 는 실패해도 예외를 던지지 않아서, 한 번 실패해도 다음 주기에 다시 묻습니다.
+    async function checkAutoChargeYn() {
+      if (isRequesting || isStopped) {
+        return;
+      }
+
+      isRequesting = true;
+
+      try {
+        const refetchResult = await refetchAutoChargeYn();
+
+        if (refetchResult.data === "Y") {
+          isStopped = true;
+          clearInterval(timerId);
+        }
+      } finally {
+        isRequesting = false;
+      }
+    }
+
+    const timerId = setInterval(checkAutoChargeYn, AUTO_CHARGE_POLLING_INTERVAL_MS);
+
+    // 첫 확인은 2초를 기다리지 않고 바로 합니다.
+    void checkAutoChargeYn();
+
+    // 화면을 떠나면 타이머를 반드시 정리합니다. (개발 모드는 effect 를 두 번 실행하므로 정리가 없으면 타이머가 두 개 돕니다)
+    return () => {
+      isStopped = true;
+      clearInterval(timerId);
+    };
+  }, [refetchAutoChargeYn]);
+
   // 폴링 결과가 "Y"로 바뀌면 한 번만 결과를 보냅니다.
   useEffect(() => {
-    if (autoChargeYnQuery.data !== "Y" || hasSentResultRef.current) {
+    if (autoChargeYn !== "Y" || hasSentResultRef.current) {
       return;
     }
 
     hasSentResultRef.current = true;
     sendAutoChargeSettingSuccess();
-  }, [autoChargeYnQuery.data]);
+  }, [autoChargeYn]);
 
   return (
     <HpointWebviewFrame>

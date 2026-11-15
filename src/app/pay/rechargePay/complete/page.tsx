@@ -14,7 +14,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
 import { useChargeResult } from "@/features/pay/rechargeComplete/hook/useRechargeComplete";
-import { APRVL_LEDG_NO_PARAM, TEST_MCUST_NO } from "@/lib/charge-auth-api";
+import { APRVL_LEDG_NO_PARAM } from "@/lib/charge-auth-api";
 import { NO_RECEIVER_NOTICE, sendResultAndClose } from "@/lib/partner-message";
 
 // 포인트를 "100,000P" 모양으로 바꿉니다.
@@ -36,7 +36,7 @@ function RechargeCompleteContent() {
   const aprvlLedgNo = searchParams.get(APRVL_LEDG_NO_PARAM);
 
   // 임시 확인 TODO 회원번호는 로그인 세션에서 받아야 하지만 지금은 로그인이 없어서 테스트용 고정값을 씁니다.
-  const chargeResultQuery = useChargeResult(TEST_MCUST_NO, aprvlLedgNo);
+  const chargeResultQuery = useChargeResult(aprvlLedgNo);
 
   // [클라이언트 state] [확인] 클릭 후 제휴사에 결과를 못 보냈을 때 보여줄 안내 문구
   const [noticeMessage, setNoticeMessage] = useState("");

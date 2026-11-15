@@ -29,7 +29,6 @@ import {
   AUTH_ID_PARAM,
   CHARGE_AMOUNT_PARAM,
   PUSH_YN_PARAM,
-  TEST_MCUST_NO,
   approveChargeAuthForTest,
 } from "@/lib/charge-auth-api";
 import { useExecuteCharge, useRechargeAuth } from "@/features/pay/rechargeAuth/hook/useRechargeAuth";
@@ -245,7 +244,6 @@ function RechargeAuthContent() {
 
     try {
       const authResult = await requestChargeAuthMutation.mutateAsync({
-        mcustNo: TEST_MCUST_NO,
         chargeAmount,
         acntSeq,
       });

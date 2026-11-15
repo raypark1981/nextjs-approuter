@@ -36,7 +36,7 @@
   자세한 내용은 [docs/hpoint-charge-integration-guide.md](docs/hpoint-charge-integration-guide.md) 참고
 - `src/app/etc/autoPay-invite/page.tsx`, `src/components/auto-pay-invite/`, `src/features/etc/autoPayInvite/` — 자동충전 앱 설치 게이트.
   PC(QR)/모바일(스토어 버튼) 화면을 `auto-pay-invite-pc-view.tsx` / `auto-pay-invite-mobile-view.tsx` 로 나눴고, 페이지는 `autoChargeInquiry.nhd` 로
-  `AUTO_CHRG_YN` 을 2초마다 폴링(`useAutoChargeYnPolling`, `refetchInterval`)하다가 `Y`가 되면 `autoChargeSetting / SUCCESS` 를 제휴사에 보내고 창을 닫는다.
+  `AUTO_CHRG_YN` 을 2초마다 폴링(`useAutoChargeYn` 은 `enabled: false` + `refetch`, 주기는 화면의 `setInterval`)하다가 `Y`가 되면 `autoChargeSetting / SUCCESS` 를 제휴사에 보내고 창을 닫는다.
   앱 딥링크/스토어 주소, `scheme` 처리, SSO 는 아직 없다.
 - `src/lib/partner-message.ts` — H.Point 화면이 작업 결과를 제휴사/앱에 알리는 `sendResultAndClose(payload)`. 연동 가이드 코드 그대로
   (Android/iOS 브릿지 → 없으면 `window.opener.postMessage(payload, ptcoOrigin || "*")` + `window.close()`, 봉투 없이 payload 그대로).

@@ -28,16 +28,12 @@ import { buildRegisterAccountReturnUrl } from "@/lib/register-account-flow";
 const JAVA_API_HOST = process.env.NEXT_PUBLIC_JAVA_API_HOST;
 const BILLING_AUTH_COMPLETE_PATH = "/mmall/pe/pea/billingAuthComplete.nhd";
 
-// PEAAutoChargeController#billingAuthResultPage와 동일한 이유로 쓰는 테스트용 고정값.
-// (TODO: 나중에 로그인 세션값으로 교체)
-const DEFAULT_MCUST_NO = "TEST0001";
-
 // 자바 hmfrnt.web.ResultData<PEAAutoChargeResVO> 응답과 동일한 모양입니다.
-// 지금 이 화면에서 실제로 쓰는 필드(mcustNo)만 타입을 달아뒀습니다.
+// 이 화면은 성공/실패와 메시지만 쓰고, 응답 data 는 쓰지 않습니다. (회원번호는 서버가 로그인 정보로 알고 있어 요청에도 싣지 않습니다)
 interface BillingAuthCompleteApiResponse {
   result: "SUCCESS" | "FAIL";
   message: string;
-  data: { mcustNo: string } | null;
+  data: unknown;
 }
 
 export default function TossGateDirectResultPage() {
@@ -81,7 +77,6 @@ function TossGateDirectResultContent() {
     const authKey = searchParams.get("authKey");
     const customerKey = searchParams.get("customerKey");
     const failMessage = searchParams.get("message");
-    const mcustNo = searchParams.get("mcustNo") ?? DEFAULT_MCUST_NO;
     // 예약충전 화면에서 시작한 계좌 등록이면 "Y". 자바가 자동충전 1/2순위를 밀어내지 않고 계좌만 등록합니다.
     // (없으면 보내지 않아서 기존 자동충전 화면 동작 그대로입니다)
     const rsvChrgYn = searchParams.get("rsvChrgYn");
@@ -107,7 +102,6 @@ function TossGateDirectResultContent() {
           {
             authKey,
             customerKey,
-            mcustNo,
             // billingAuth.jsp/원본 흐름과 동일하게 TRANSFER로 고정합니다.
             payMethod: "TRANSFER",
             ...(rsvChrgYn !== null && { rsvChrgYn }),
@@ -122,7 +116,7 @@ function TossGateDirectResultContent() {
 
         setIsSuccess(true);
         setStatusMessage(
-          `계좌 등록이 완료되었습니다. 계좌 관리 화면으로 돌아갑니다... (회원번호: ${response.data.data.mcustNo})`,
+          "계좌 등록이 완료되었습니다. 계좌 관리 화면으로 돌아갑니다...",
         );
         window.location.replace(buildRegisterAccountReturnUrl(searchParams, "SUCCESS"));
       } catch (error) {

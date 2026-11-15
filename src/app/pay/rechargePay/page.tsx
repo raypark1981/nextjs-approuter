@@ -21,7 +21,6 @@ import {
   AUTH_ID_PARAM,
   CHARGE_AMOUNT_PARAM,
   PUSH_YN_PARAM,
-  TEST_MCUST_NO,
 } from "@/lib/charge-auth-api";
 import { useChargeInit, useRequestChargeAuth } from "@/features/pay/rechargePay/hook/useRechargePay";
 import type { ChargeInit } from "@/features/pay/rechargePay/types";
@@ -142,7 +141,6 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
 
     try {
       const authResult = await requestChargeAuthMutation.mutateAsync({
-        mcustNo: TEST_MCUST_NO,
         chargeAmount: chargeAmount,
         acntSeq: linkedAccount.acntSeq,
       });
@@ -351,7 +349,7 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
 // ▶ 옮기는 순서 9. RechargePayPage (위 함수들이 다 끝난 뒤 마지막에. useChargeInit 훅이 필요)
 // [클라이언트 컴포넌트] 화면이 열릴 때 초기 설정값을 받아오고(useChargeInit), 받아오면 본 화면(RechargePayContent)을 그립니다.
 export default function RechargePayPage() {
-  const chargeInitQuery = useChargeInit(TEST_MCUST_NO);
+  const chargeInitQuery = useChargeInit();
 
   if (chargeInitQuery.data === undefined) {
     const loadErrorMessage = chargeInitQuery.error ? chargeInitQuery.error.message : "";

@@ -25,9 +25,8 @@ export const PUSH_YN_PARAM = "pushYn";
 // 충전 완료 화면이 이 번호로 충전 전/후 포인트를 조회합니다.
 export const APRVL_LEDG_NO_PARAM = "aprvlLedgNo";
 
-// 임시 확인 TODO 회원번호는 로그인 세션에서 받아야 하지만 지금은 로그인이 없어서 테스트용 고정값을 씁니다.
-// (java-goods-legacy 의 다른 더미/테스트 API 와 같은 값)
-export const TEST_MCUST_NO = "TEST0001";
+// 회원번호(mcustNo)는 API 요청에 싣지 않습니다. 로그인한 상태로 호출하므로 서버가 로그인 정보(세션)에서 알고 있고,
+// 요청에 실어 보내도 서버는 무시합니다. (java-goods-legacy 의 PELoginCustUtil)
 
 // 자바 API 호스트 환경변수가 없을 때 던지는 에러. 화면에서 이 문구를 그대로 보여줍니다.
 function getApiUrl(apiName: string): string {

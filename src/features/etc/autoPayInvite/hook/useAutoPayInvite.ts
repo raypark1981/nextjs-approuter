@@ -3,7 +3,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { autoPayInviteApi } from "../services/autoPayInviteApi";
 
-// 자동충전 사용 여부를 2초마다 확인합니다. data 가 "Y"가 되면(앱에서 설정 완료) 폴링이 멈춥니다.
-export function useAutoChargeYnPolling(mcustNo: string) {
-  return useQuery(autoPayInviteApi.getAutoChargeYnPollingQuery(mcustNo));
+// 자동충전 사용 여부 조회. enabled: false 라서 저절로 호출되지 않고, 화면이 refetch() 를 부를 때만 서버에 묻습니다.
+// (폴링 주기와 멈추는 조건은 화면이 정합니다. refetch 는 실패해도 예외를 던지지 않으니 isError 로 확인합니다)
+export function useAutoChargeYn() {
+  const { data, isError, error, refetch } = useQuery({
+    ...autoPayInviteApi.getAutoChargeYnQuery(),
+    enabled: false,
+  });
+
+  return {
+    data,
+    isError,
+    error,
+    refetch,
+  };
 }

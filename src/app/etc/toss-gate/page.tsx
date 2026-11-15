@@ -24,7 +24,7 @@ import { useSearchParams } from "next/navigation";
 import Script from "next/script";
 import { isTossSdkLoaded, startTossBillingAuth, TOSS_SDK_URL } from "@/lib/toss-billing-auth";
 
-// SDK 타입(window.TossPayments), clientKey, 착지 경로(successUrl/failUrl), 기본 mcustNo 는 계좌 등록 화면과 같이 쓰도록
+// SDK 타입(window.TossPayments), clientKey, 착지 경로(successUrl/failUrl)는 계좌 등록 화면과 같이 쓰도록
 // src/lib/toss-billing-auth.ts 로 옮겼습니다. 이 화면은 그걸 불러 쓰기만 합니다.
 
 export default function TossGatePage() {
@@ -38,8 +38,8 @@ export default function TossGatePage() {
 }
 
 function TossGateContent() {
-  // [클라이언트 state 아님] 이 페이지 URL(ptcoOrigin, mcustNo 등)은 인증창을 열 때 한 번 읽어서 쓰기만 하면 되므로
-  // useSearchParams로 매 렌더마다 읽어오는 것으로 충분합니다. (mcustNo 기본값 처리는 startTossBillingAuth 안에 있습니다)
+  // [클라이언트 state 아님] 이 페이지 URL(ptcoOrigin 등)은 인증창을 열 때 한 번 읽어서 쓰기만 하면 되므로
+  // useSearchParams로 매 렌더마다 읽어오는 것으로 충분합니다.
   const searchParams = useSearchParams();
 
   // [클라이언트 state] Toss SDK(<script>) 로드가 끝났는지 여부. 로드되기 전엔 버튼을

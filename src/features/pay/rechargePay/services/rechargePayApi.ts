@@ -10,14 +10,15 @@ import type { ChargeAuthPushRequest, ChargeAuthPushResult, ChargeInit } from "..
 
 export const rechargePayApi = {
   allKey: () => ["rechargePay"] as const,
-  chargeInitKey: (mcustNo: string) => [...rechargePayApi.allKey(), "chargeInit", mcustNo] as const,
+  chargeInitKey: () => [...rechargePayApi.allKey(), "chargeInit"] as const,
 
   // 충전 화면 초기 설정값 조회 (충전 가능 금액, 현재 잔액,  배너, 연동계좌, 유의사항)
-  chargeInit: (mcustNo: string) =>
+  // 회원번호는 보내지 않습니다. 서버가 로그인 정보에서 압니다.
+  chargeInit: () =>
     queryOptions({
-      queryKey: rechargePayApi.chargeInitKey(mcustNo),
+      queryKey: rechargePayApi.chargeInitKey(),
       queryFn: async () => {
-        const response = await apiClient.post<ResultData<ChargeInit>>("/pe/peb/chargeInit.nhd", { mcustNo });
+        const response = await apiClient.post<ResultData<ChargeInit>>("/pe/peb/chargeInit.nhd", {});
 
         return unwrapResult(response, "충전 화면 정보를 불러오지 못했어요.");
       },
@@ -31,7 +32,6 @@ export const rechargePayApi = {
   // 충전 인증 요청: 서버가 앱 푸시를 (가상으로) 보내고 인증 요청번호(authId)를 돌려줍니다.
   requestChargeAuth: async (request: ChargeAuthPushRequest): Promise<ChargeAuthPushResult> => {
     const response = await apiClient.post<ResultData<ChargeAuthPushResult>>("/pe/peb/chargeAuthPush.nhd", {
-      mcustNo: request.mcustNo,
       chrgAmt: request.chargeAmount,
       acntSeq: request.acntSeq,
     });

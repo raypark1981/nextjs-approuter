@@ -141,7 +141,7 @@ H.Point 쪽에서 계열사에 제공하는 "결제충전 연동 가이드"(Conf
 
 | URL | 파일 | 상태 |
 |---|---|---|
-| `/etc/autoPay-invite` | `src/app/etc/autoPay-invite/page.tsx` | PC=`auto-pay-invite-pc-view.tsx`(QR **자리표시**, 스캔 안 됨), 모바일=`auto-pay-invite-mobile-view.tsx`(H_ETC_CHA1_100: h.point앱 이동 안내 + Google Play/App Store 버튼, 딥링크 `#` **미정**). 화면이 뜨면 `autoChargeInquiry.nhd` 로 `AUTO_CHRG_YN` 을 2초마다 폴링(`features/etc/autoPayInvite`)하고, `Y`가 되면 `autoChargeSetting / SUCCESS` 를 postMessage 로 보내고 창을 닫는다. X 버튼은 `CANCEL`. 앱 딥링크/`scheme` 처리/SSO 는 아직 없음 |
+| `/etc/autoPay-invite` | `src/app/etc/autoPay-invite/page.tsx` | PC=`auto-pay-invite-pc-view.tsx`(QR **자리표시**, 스캔 안 됨), 모바일=`auto-pay-invite-mobile-view.tsx`(H_ETC_CHA1_100: h.point앱 이동 안내 + Google Play/App Store 버튼, 딥링크 `#` **미정**). 화면이 뜨면 `autoChargeInquiry.nhd` 로 `AUTO_CHRG_YN` 을 2초마다 폴링(`features/etc/autoPayInvite`, 화면의 `setInterval` + 훅의 `refetch`)하고, `Y`가 되면 `autoChargeSetting / SUCCESS` 를 postMessage 로 보내고 창을 닫는다. X 버튼은 `CANCEL`. 앱 딥링크/`scheme` 처리/SSO 는 아직 없음 |
 | `/pay/registerAccount` | `src/app/pay/registerAccount/page.tsx` | 화면 완료. 6번(+계좌 등록하기)→8번(게이트)→9번(취소)로 돌아오기만 동작. 7번·10번 [확인]은 동작 없음. 계좌 목록은 샘플 데이터 |
 | `/pay/rechargePay` | `src/app/pay/rechargePay/page.tsx` | 충전 화면 완료. 키패드/빠른 금액/지우기, 충전 가능 금액 초과 안내, ④ [?] → 유의사항 팝업 열고 닫기, [충전하기] → 앱 푸시 가상 발송 후 `/pay/rechargeAuth`로 이동. 충전 한도·잔액·계좌는 샘플, 유의사항 문구는 자리표시 |
 | (공통 틀) | `src/components/hpoint-webview-frame.tsx` | H.Point 로고 헤더 + 폭 최대 500px 중앙 정렬 |
@@ -220,10 +220,10 @@ H.Point 쪽(`nextjs-approuter`)을 먼저 띄운 상태에서 확인하세요.
 
 | API (`NEXT_PUBLIC_JAVA_API_HOST` + `/mmall/pe/peb/`) | 하는 일 |
 |---|---|
-| `chargeAuthPush` | 요청: `{mcustNo, chrgAmt, acntSeq}` (은행명/계좌번호는 보내지 않고 **서버가 `acntSeq`로 이 고객의 충전계좌를 조회**해 푸시 문구를 만든다. 없는/남의/삭제된 계좌면 실패). 인증 요청번호(authId) 생성 + DB 시각을 인증 시작 시각으로 저장(TTL) + 앱 푸시 발송. 응답: authId, 남은 시간(180초), 푸시 문구, 푸시 발송 여부(`pushYn`), QR 값(`qrValue` = `hpoint://chrgAuthPtnr?msg={YYYY.MM.dd} 등록하신\n{은행명(끝3자리)} 계좌에서 {금액}원을 충전합니다.&vlidEndDtm={인증 시작 DB시각+180초, yyyyMMddHHmmss}`, msg는 퍼센트 인코딩) |
+| `chargeAuthPush` | 요청: `{chrgAmt, acntSeq}` (회원번호는 보내지 않는다 - 서버가 로그인 정보로 안다. 은행명/계좌번호는 보내지 않고 **서버가 `acntSeq`로 이 고객의 충전계좌를 조회**해 푸시 문구를 만든다. 없는/남의/삭제된 계좌면 실패). 인증 요청번호(authId) 생성 + DB 시각을 인증 시작 시각으로 저장(TTL) + 앱 푸시 발송. 응답: authId, 남은 시간(180초), 푸시 문구, 푸시 발송 여부(`pushYn`), QR 값(`qrValue` = `hpoint://chrgAuthPtnr?msg={YYYY.MM.dd} 등록하신\n{은행명(끝3자리)} 계좌에서 {금액}원을 충전합니다.&vlidEndDtm={인증 시작 DB시각+180초, yyyyMMddHHmmss}`, msg는 퍼센트 인코딩) |
 | `chargeAuthStatus` | 인증 상태 폴링: `PENDING` / `APPROVED` / `EXPIRED` + 남은 초 + **`qrValue`(`PENDING`일 때만)**. 화면은 이 값으로 QR을 그린다(`qrcode.react`). 값은 푸시 요청 때 만들어 Redis에 저장해 둔 것이라 새로고침/다시 보내기 후에도 같은 방식으로 받는다 |
 | `chargeExecute` | 요청: `{authId}`. 인증이 끝난(`APPROVED`) 요청으로 충전하고 **승인원장번호 `aprvlLedgNo`** 를 돌려준다. 같은 authId로 여러 번 불러도 충전은 한 번만(Redis 잠금 + 저장된 번호 재사용). 지금은 로컬 더미 충전(원장 두 테이블에 직접 INSERT, 충전 전 포인트는 고정 2,000P)이고 회사에서는 실제 충전 호출로 바꾼다 |
-| `chargeResult` | 충전 완료 화면용. 요청: `{mcustNo, aprvlLedgNo}`. `AP_TRAN_LEDG_DTL`(`BEF_RMND_PNT`, 충전건 `TRAN_TYPE_GBCD='10'`)과 `AP_TRAN_LEDG_PTC_DTL`(`OCRN_PNT`, 여러 건이면 `REG_DTM` 최신 1건)을 읽어 `{chargeAmount, beforePnt, afterPnt}` 반환 (충전 후 = 충전 전 + 충전된 포인트) |
+| `chargeResult` | 충전 완료 화면용. 요청: `{aprvlLedgNo}` (회원번호는 보내지 않고 서버가 로그인 정보로 알아서, 그 회원의 승인원장번호만 조회한다). `AP_TRAN_LEDG_DTL`(`BEF_RMND_PNT`, 충전건 `TRAN_TYPE_GBCD='10'`)과 `AP_TRAN_LEDG_PTC_DTL`(`OCRN_PNT`, 여러 건이면 `REG_DTM` 최신 1건)을 읽어 `{chargeAmount, beforePnt, afterPnt}` 반환 (충전 후 = 충전 전 + 충전된 포인트) |
 | `chargeAuthApproveTest` | **테스트용.** 앱 인증 없이 승인 처리 (화면의 `[개발용]` 버튼, `local`/`dev` 환경에서만 보임) |
 
 - 흐름: `/pay/rechargePay` [충전하기] → `chargeAuthPush` → `router.push('/pay/rechargeAuth?authId=...&chargeAmt=...&pushYn=...&(ptcoOrigin 등))` → 2초마다 `chargeAuthStatus`.

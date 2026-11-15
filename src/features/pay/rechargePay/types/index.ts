@@ -49,9 +49,7 @@ export interface ChargeInit {
 // PENDING=앱 인증 대기, APPROVED=앱에서 승인됨, EXPIRED=시간 만료
 export type ChargeAuthStatus = "PENDING" | "APPROVED" | "EXPIRED";
 
-export interface ChargeAuthPushRequest {
-  mcustNo: string;
-  // 충전 금액(원)
+export interface ChargeAuthPushRequest {  // 충전 금액(원)
   chargeAmount: number;
   // 충전에 쓸 연동계좌 순번 (서버가 이 고객의 충전계좌에서 은행명/끝 4자리를 조회해 푸시 문구를 만듭니다)
   acntSeq: number;

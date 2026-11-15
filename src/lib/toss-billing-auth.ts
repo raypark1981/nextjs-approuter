@@ -54,10 +54,6 @@ const TOSS_CLIENT_KEY = process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY;
 // 문제가 생기면 이 상수만 "/etc/toss-gate/result"로 되돌리면 기존 리다이렉트 경유 방식으로 복귀됩니다.
 const TOSS_RESULT_LANDING_PATH = "/etc/toss-gate/direct-result";
 
-// PEAAutoChargeController#billingAuthResultPage가 지금은 mcustNo를 세션이 아니라 이 값으로 받고 있어서(TODO: 로그인 세션값으로 교체),
-// 프론트에서도 같은 기본값을 둡니다. 화면 주소에 ?mcustNo=... 가 있으면 그 값을 씁니다.
-const DEFAULT_MCUST_NO = "TEST0001";
-
 // SDK가 로드됐는지 확인합니다. <Script onReady> 에서 부르세요.
 export function isTossSdkLoaded(): boolean {
   return typeof window !== "undefined" && window.TossPayments !== undefined;
@@ -85,7 +81,6 @@ export async function startTossBillingAuth(searchParams: URLSearchParams): Promi
   const payment = tossPayments.payment({ customerKey });
 
   const landingParams = pickFlowParams(searchParams);
-  landingParams.set("mcustNo", searchParams.get("mcustNo") ?? DEFAULT_MCUST_NO);
   const landingUrl = `${window.location.origin}${TOSS_RESULT_LANDING_PATH}?${landingParams.toString()}`;
 
   try {

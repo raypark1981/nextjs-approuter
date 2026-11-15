@@ -4,9 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { rechargeCompleteApi } from "../services/rechargeCompleteApi";
 
 // 충전 결과 조회. 승인원장번호가 없으면(주소를 직접 열었을 때 등) 서버를 부르지 않습니다.
-export function useChargeResult(mcustNo: string, aprvlLedgNo: string | null) {
+export function useChargeResult(aprvlLedgNo: string | null) {
   return useQuery({
-    ...rechargeCompleteApi.getChargeResultQuery(mcustNo, aprvlLedgNo ?? ""),
+    ...rechargeCompleteApi.getChargeResultQuery(aprvlLedgNo ?? ""),
     enabled: aprvlLedgNo !== null && aprvlLedgNo !== "",
   });
 }
