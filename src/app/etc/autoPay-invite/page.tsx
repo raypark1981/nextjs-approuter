@@ -73,6 +73,8 @@ function AutoPayInviteContent() {
 
   // [클라이언트 함수] 자동충전이 켜졌을 때(앱에서 설정 완료) → 제휴사에 결과를 보내고 창을 닫습니다.
   function sendAutoChargeSettingSuccess() {
+    // 임시 확인 TODO payload 의 action / result / data 값은 연동 가이드에서 확인된 값이 아니라 임의로 정한 값입니다.
+    // 계열사와 약속된 형식을 확인하면 맞춰야 합니다. (확인된 것은 "payload 를 sendResultAndClose 로 보낸다"는 것뿐)
     const sendChannel = sendResultAndClose({ action: "autoChargeSetting", result: "SUCCESS", data: { autoChrgYn: "Y" } });
 
     if (sendChannel === "NONE") {
@@ -83,6 +85,7 @@ function AutoPayInviteContent() {
 
   // [클라이언트 함수] 우측 상단 X → 설정하지 않고 닫기. 제휴사에는 CANCEL 을 알립니다.
   function handleClose() {
+    // 임시 확인 TODO 이 payload(action / result)도 확인되지 않은 임의의 값입니다. X(닫기)를 눌렀을 때 CANCEL 을 보낸다는 것 자체도 임의로 정했습니다.
     const sendChannel = sendResultAndClose({ action: "autoChargeSetting", result: "CANCEL" });
 
     if (sendChannel === "NONE") {

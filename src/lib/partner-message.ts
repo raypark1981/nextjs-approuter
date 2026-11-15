@@ -5,7 +5,8 @@
 // payload 모양(action/result/data)을 양쪽에 각각 적어 둡니다.
 
 // 작업 결과 payload. sendResultAndClose(payload) 로 제휴사/앱에 그대로 전달됩니다. (봉투 없음)
-// (action 이름과 data 모양은 가이드 원문이 정해 준 값이 아니라 이 프로토타입에서 정한 값입니다)
+// 임시 확인 TODO 이 타입의 action / result / data 는 전부 연동 가이드에서 확인된 값이 아니라 임의로 정한 값입니다.
+// (가이드에서 확인된 것은 "결과값을 payload 로 sendResultAndClose 에 넘긴다"는 것뿐입니다) 계열사와 약속된 형식을 확인하면 맞춰야 합니다.
 export interface HpointResultPayload {
   action: "registerAccount" | "recharge" | "autoChargeSetting";
   result: "SUCCESS" | "CANCEL" | "FAIL";

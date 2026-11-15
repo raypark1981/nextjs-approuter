@@ -47,6 +47,8 @@ function RechargeCompleteContent() {
       return;
     }
 
+    // 임시 확인 TODO payload 의 action / result / data(chargeAmount) 값은 연동 가이드에서 확인된 값이 아니라 임의로 정한 값입니다.
+    // 계열사와 약속된 형식을 확인하면 맞춰야 합니다.
     const sendChannel = sendResultAndClose({
       action: "recharge",
       result: "SUCCESS",
