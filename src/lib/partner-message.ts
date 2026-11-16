@@ -4,6 +4,22 @@
 // 제휴사 쪽 사본은 nextjs-sample 의 lib/hpointMessage.ts (받는 쪽). 두 사이트는 별도 프로젝트라 코드를 공유할 수 없어서,
 // payload 모양(action/result/data)을 양쪽에 각각 적어 둡니다.
 
+// 지금 이 프로젝트가 보내는 결과 메시지 전체 목록입니다. (전부 임의로 정한 값 - 아래 TODO 참고)
+//
+//   화면                         시점                                      action             result    data
+//   /pay/registerAccount         [확인] (토스 인증 성공/기본)                registerAccount    SUCCESS   linkedAccount: { bankName, acntNoLast4 }
+//                                [확인] (토스 인증 실패/취소로 돌아온 상태)   registerAccount    FAIL      -
+//                                우측 상단 X                               registerAccount    CANCEL    -
+//   /pay/rechargePay             우측 상단 X                               recharge           CANCEL    -
+//   /pay/rechargeAuth            우측 상단 X                               recharge           CANCEL    -
+//                                충전 실패 화면의 [닫기]                    recharge           FAIL      -
+//   /pay/rechargePay/complete    [확인]                                   recharge           SUCCESS   chargeAmount
+//   /etc/autoPay-invite          폴링 결과 AUTO_CHRG_YN = Y                 autoChargeSetting  SUCCESS   autoChrgYn: "Y"
+//                                우측 상단 X                               autoChargeSetting  CANCEL    -
+//
+// 새 메시지를 추가할 때는 이 파일(타입/목록)과 sendResultAndClose 를 부르는 화면만 고치면 됩니다.
+// 브라우저 창의 닫기 버튼으로 직접 닫으면 아무 메시지도 가지 않습니다.
+
 // 작업 결과 payload. sendResultAndClose(payload) 로 제휴사/앱에 그대로 전달됩니다. (봉투 없음)
 // 임시 확인 TODO 이 타입의 action / result / data 는 전부 연동 가이드에서 확인된 값이 아니라 임의로 정한 값입니다.
 // (가이드에서 확인된 것은 "결과값을 payload 로 sendResultAndClose 에 넘긴다"는 것뿐입니다) 계열사와 약속된 형식을 확인하면 맞춰야 합니다.

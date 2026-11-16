@@ -3,19 +3,19 @@
 //
 // 연동 가이드(docs/hpoint-charge-integration-guide.md)의 case1 "자동충전 설정하러 가기"에서
 // 계열사 주문서가 /etc/autoPay-invite?scheme=autoChrgSettingPtnr 로 호출하면 뜨는 화면입니다.
-//  - PC 브라우저   : H.Point 앱으로 이어지는 QR 코드 화면   (components/auto-pay-invite/auto-pay-invite-pc-view.tsx)
-//  - 모바일 브라우저: h.point앱으로 이동 + 스토어 버튼 화면 (components/auto-pay-invite/auto-pay-invite-mobile-view.tsx)
+//  - PC 브라우저   : H.Point 앱으로 이어지는 QR 코드 화면   (features/app/app-install-qr 의 AppInstallQrView)
+//  - 모바일 브라우저: h.point앱으로 이동 + 스토어 버튼 화면 (features/app/auto-charge 의 AutoChargeView, 3초 뒤 앱 자동 실행)
 //
 // 화면이 뜬 뒤에는 자동충전 사용 여부(AUTO_CHRG_YN)를 2초마다 확인하고, 앱에서 설정이 끝나 "Y"가 되면
 // 결과(autoChargeSetting / SUCCESS)를 제휴사에 postMessage로 보낸 뒤 창을 닫습니다. (sendResultAndClose, docs/postmessage-guide.md)
 //
 // 아직 없는 것(정해지면 채울 곳):
-//  - 앱 딥링크 / 스토어 주소 (모바일 화면 버튼)  - URL 의 scheme 파라미터로 앱 스키마 호출, 앱 미설치 판별
+//  - PC 화면의 실제 QR 값(지금은 자리표시)
 //  - 웹뷰 로그인 SSO 처리 (회원번호는 요청에 싣지 않고 서버가 로그인 정보로 압니다. 테스트 서버는 자바에 고정값)
 
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import AutoPayInviteMobileView from "@/components/auto-pay-invite/auto-pay-invite-mobile-view";
-import AutoPayInvitePcView from "@/components/auto-pay-invite/auto-pay-invite-pc-view";
+import { AppInstallQrView } from "@/features/app/app-install-qr/components/view/AppInstallQrView";
+import { AutoChargeView } from "@/features/app/auto-charge/components/view/AutoChargeView";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
 import { useAutoChargeYn } from "@/features/etc/autoPayInvite/hook/useAutoPayInvite";
 import { NO_RECEIVER_NOTICE, sendResultAndClose } from "@/lib/partner-message";
@@ -52,12 +52,12 @@ export default function AutoPayInvitePage() {
   // useSearchParams는 Suspense 경계 안에서 써야 합니다 (다른 화면들과 같은 방식)
   return (
     <Suspense>
-      <AutoPayInviteContent />
+      <AutoPayInviteView />
     </Suspense>
   );
 }
 
-function AutoPayInviteContent() {
+function AutoPayInviteView() {
   // [클라이언트] 접속 기기 종류. null이면 아직 모르는 상태라 PC/모바일 화면 자리를 비워 둡니다.
   const deviceKind = useDeviceKind();
 
@@ -143,18 +143,9 @@ function AutoPayInviteContent() {
   }, [autoChargeYn]);
 
   return (
-    <HpointWebviewFrame>
-      <button
-        type="button"
-        onClick={handleClose}
-        aria-label="닫기"
-        className="-mt-12 ml-auto h-8 w-8 text-2xl leading-none text-zinc-500"
-      >
-        ×
-      </button>
-
-      {deviceKind === "pc" && <AutoPayInvitePcView />}
-      {deviceKind === "mobile" && <AutoPayInviteMobileView />}
+    <HpointWebviewFrame onClose={handleClose}>
+      {deviceKind === "pc" && <AppInstallQrView />}
+      {deviceKind === "mobile" && <AutoChargeView />}
 
       {sendFailNotice && <p className="mt-auto pt-6 text-center text-xs text-red-500">{sendFailNotice}</p>}
       <p className={`${sendFailNotice ? "mt-2" : "mt-auto pt-10"} text-center text-xs text-zinc-400`}>

@@ -34,10 +34,10 @@
   연동 가이드의 H.Point 쪽 웹뷰 화면(화면만 있는 샘플). 계열사 주문서는 외부 계열사가 개발하는
   화면이고 이 저장소가 H.Point 쪽 실제 구현이다.
   자세한 내용은 [docs/hpoint-charge-integration-guide.md](docs/hpoint-charge-integration-guide.md) 참고
-- `src/app/etc/autoPay-invite/page.tsx`, `src/components/auto-pay-invite/`, `src/features/etc/autoPayInvite/` — 자동충전 앱 설치 게이트.
-  PC(QR)/모바일(스토어 버튼) 화면을 `auto-pay-invite-pc-view.tsx` / `auto-pay-invite-mobile-view.tsx` 로 나눴고, 페이지는 `autoChargeInquiry.nhd` 로
+- `src/app/etc/autoPay-invite/page.tsx`, `src/features/app/auto-charge/`, `src/features/app/app-install-qr/`, `src/features/etc/autoPayInvite/` — 자동충전 앱 설치 게이트.
+  PC(QR)/모바일(스토어 버튼 + 3초 뒤 앱 딥링크 자동 실행) 화면을 회사 이름에 맞춰 `AppInstallQrView` / `AutoChargeView` 로 나눴고, 페이지는 `autoChargeInquiry.nhd` 로
   `AUTO_CHRG_YN` 을 2초마다 폴링(`useAutoChargeYn` 은 `enabled: false` + `refetch`, 주기는 화면의 `setInterval`)하다가 `Y`가 되면 `autoChargeSetting / SUCCESS` 를 제휴사에 보내고 창을 닫는다.
-  앱 딥링크/스토어 주소, `scheme` 처리, SSO 는 아직 없다.
+  SSO 와 PC 의 실제 QR 값은 아직 없다.
 - `src/lib/partner-message.ts` — H.Point 화면이 작업 결과를 제휴사/앱에 알리는 `sendResultAndClose(payload)`. 연동 가이드 코드 그대로
   (Android/iOS 브릿지 → 없으면 `window.opener.postMessage(payload, ptcoOrigin || "*")` + `window.close()`, 봉투 없이 payload 그대로).
   자세한 내용은 [docs/postmessage-guide.md](docs/postmessage-guide.md) 참고

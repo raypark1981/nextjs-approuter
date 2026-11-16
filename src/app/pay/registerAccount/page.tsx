@@ -250,9 +250,30 @@ function RegisterAccountContent() {
   // [클라이언트 state] 결과를 제휴사에 전달하지 못했을 때 보여줄 안내 문구
   const [sendFailNotice, setSendFailNotice] = useState("");
 
+  // [클라이언트 함수] 우측 상단 X → 변경 없이 닫기. 제휴사에는 CANCEL 을 알립니다.
+  function handleClose() {
+    // 임시 확인 TODO 이 payload(registerAccount / CANCEL)도 확인되지 않은 임의의 값입니다. X(닫기)를 누르면 CANCEL 을 보낸다는 동작 자체도 임의로 정했습니다.
+    const sendChannel = sendResultAndClose({ action: "registerAccount", result: "CANCEL" });
+
+    if (sendChannel === "NONE") {
+      setSendFailNotice(NO_RECEIVER_NOTICE);
+    }
+  }
+
   // [클라이언트 함수] ⑦ '확인' 버튼 클릭 → 변경내용(1순위 연동계좌)을 제휴사 주문서에 postMessage로 전달하고 창을 닫습니다.
   // (연동 가이드의 sendResultAndClose) 제휴사 주소는 sendResultAndClose 가 URL 의 ptcoOrigin 파라미터에서 직접 읽습니다.
   function handleConfirm() {
+    // 토스 계좌 인증이 실패하거나 취소되어 돌아온 상태(?registerResult=FAIL)에서 [확인]을 누르면 실패를 알립니다.
+    // 임시 확인 TODO 이 payload(registerAccount / FAIL)도 확인되지 않은 임의의 값이고, 실패 상태에서 [확인]이 FAIL 을 보낸다는 동작도 임의로 정했습니다.
+    if (registerResult === "FAIL") {
+      const failSendChannel = sendResultAndClose({ action: "registerAccount", result: "FAIL" });
+
+      if (failSendChannel === "NONE") {
+        setSendFailNotice(NO_RECEIVER_NOTICE);
+      }
+      return;
+    }
+
     const priorityOneAccount = sampleChargeAccounts.find((account) => account.priority === 1);
 
     // 임시 확인 TODO payload 의 action / result / data(linkedAccount: bankName, acntNoLast4) 값은 연동 가이드에서 확인된 값이 아니라 임의로 정한 값입니다.
@@ -290,7 +311,7 @@ function RegisterAccountContent() {
   }
 
   return (
-    <HpointWebviewFrame>
+    <HpointWebviewFrame onClose={handleClose}>
       {/* ③ 충전 계좌 관리 화면 */}
       <h1 className="mt-2 border-b border-zinc-300 pb-3 text-lg font-bold text-zinc-900">
         충전계좌 관리

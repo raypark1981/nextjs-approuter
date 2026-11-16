@@ -45,10 +45,14 @@ window.addEventListener("message", (event) => {
 | 화면 / 시점 | action | result | data |
 |---|---|---|---|
 | 충전계좌 관리 [확인] | `registerAccount` | `SUCCESS` | `linkedAccount`: `{ "bankName": "우리은행", "acntNoLast4": "7392" }` (1순위 연동계좌) |
+| 충전계좌 관리 [확인] (토스 계좌 인증 실패/취소로 돌아온 상태) | `registerAccount` | `FAIL` | 없음 |
+| 충전계좌 관리 닫기(X) | `registerAccount` | `CANCEL` | 없음 |
+| 충전 화면 / 충전 인증 화면 닫기(X) | `recharge` | `CANCEL` | 없음 |
+| 충전 실패 화면 [닫기] | `recharge` | `FAIL` | 없음 |
 | 충전 완료 [확인] | `recharge` | `SUCCESS` | `{ "chargeAmount": 100000 }` |
 | 자동충전 설정 완료(앱에서 설정 후 감지) | `autoChargeSetting` | `SUCCESS` | `{ "autoChrgYn": "Y" }` |
 | 자동충전 설정 화면 닫기(X) | `autoChargeSetting` | `CANCEL` | 없음 |
 
-- `result`의 `FAIL` 값은 정의만 되어 있고 현재 보내는 화면이 없습니다.
+- 인증 만료나 서버 오류처럼 화면에서 다시 시도할 수 있는 상황은 메시지를 보내지 않고, 사용자가 닫기(X/[닫기])를 눌렀을 때만 보냅니다.
 - 사용자가 브라우저 창의 닫기 버튼으로 직접 닫으면 아무 메시지도 가지 않습니다. 이 경우도 처리해 주세요.
 - 위 `action` 이름, `result` 값, `data` 필드는 **협의가 필요한 초안**입니다. 계열사 쪽에서 필요한 값이나 이미 정해 둔 형식이 있으면 알려 주세요.

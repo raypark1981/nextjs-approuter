@@ -1,9 +1,10 @@
 import PlaceholderQrCode from "@/components/placeholder-qr-code";
 
 // 자동충전 앱 설치 게이트 - PC(웹) 화면 (H_ETC_CHA1_110). H.Point 앱으로 이어지는 QR 코드를 보여줍니다.
-// 계열사 주문서가 PC일 때 이 화면이 뜹니다. (모바일은 auto-pay-invite-mobile-view.tsx)
+// 계열사 주문서가 PC일 때 이 화면이 뜹니다. (모바일은 features/app/auto-charge 의 AutoChargeView)
+// 회사 프로젝트의 AppInstallQrView 에 해당합니다.
 // TODO: 지금 QR 은 자리표시(스캔 안 됨)입니다. 앱 딥링크가 정해지면 qrcode.react 로 실제 QR 을 만듭니다.
-export default function AutoPayInvitePcView() {
+export function AppInstallQrView() {
   return (
     <>
       <section className="mt-6 text-center">

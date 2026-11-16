@@ -34,6 +34,7 @@ import {
 import { useExecuteCharge, useRechargeAuth } from "@/features/pay/rechargeAuth/hook/useRechargeAuth";
 import type { ChargeAuthStatusResult } from "@/features/pay/rechargeAuth/types";
 import { useRequestChargeAuth } from "@/features/pay/rechargePay/hook/useRechargePay";
+import { NO_RECEIVER_NOTICE, sendResultAndClose } from "@/lib/partner-message";
 
 // 인증 상태를 서버에 물어보는 간격 (자동충전 ON 폴링과 같은 2초)
 const POLL_INTERVAL_MS = 2000;
@@ -332,6 +333,26 @@ function RechargeAuthContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authPhase, authId]);
 
+  // [클라이언트 함수] 우측 상단 X → 인증/충전을 그만두고 닫기. 제휴사에는 CANCEL 을 알립니다.
+  function handleClose() {
+    // 임시 확인 TODO 이 payload(recharge / CANCEL)도 확인되지 않은 임의의 값입니다. X(닫기)를 누르면 CANCEL 을 보낸다는 동작 자체도 임의로 정했습니다.
+    const sendChannel = sendResultAndClose({ action: "recharge", result: "CANCEL" });
+
+    if (sendChannel === "NONE") {
+      setNoticeMessage(NO_RECEIVER_NOTICE);
+    }
+  }
+
+  // [클라이언트 함수] 충전 실패 화면의 [닫기] → 충전하지 못한 채 닫기. 제휴사에는 FAIL 을 알립니다.
+  function handleCloseAfterChargeFailed() {
+    // 임시 확인 TODO 이 payload(recharge / FAIL)도 확인되지 않은 임의의 값이고, 충전 실패 화면에서 [닫기]가 FAIL 을 보낸다는 동작도 임의로 정했습니다.
+    const sendChannel = sendResultAndClose({ action: "recharge", result: "FAIL" });
+
+    if (sendChannel === "NONE") {
+      setNoticeMessage(NO_RECEIVER_NOTICE);
+    }
+  }
+
   // ▶ 옮기는 순서 10. 화면(return)
   // 인증이 끝났으면(승인) 충전을 하는 동안 안내 화면을 보여줍니다. 충전이 끝나면 충전 완료 화면으로 넘어갑니다.
   if (authPhase === "APPROVED") {
@@ -350,13 +371,22 @@ function RechargeAuthContent() {
 
         {noticeMessage && <p className="mt-auto pt-4 text-center text-xs text-red-500">{noticeMessage}</p>}
         {isChargeFailed && (
-          <button
-            type="button"
-            onClick={runCharge}
-            className={`${noticeMessage ? "mt-2" : "mt-auto"} w-full rounded-md bg-indigo-600 py-4 text-base font-semibold text-white`}
-          >
-            다시 시도
-          </button>
+          <div className={`${noticeMessage ? "mt-2" : "mt-auto"} flex gap-3`}>
+            <button
+              type="button"
+              onClick={handleCloseAfterChargeFailed}
+              className="flex-1 rounded-md border border-zinc-300 py-4 text-base font-semibold text-zinc-700"
+            >
+              닫기
+            </button>
+            <button
+              type="button"
+              onClick={runCharge}
+              className="flex-1 rounded-md bg-indigo-600 py-4 text-base font-semibold text-white"
+            >
+              다시 시도
+            </button>
+          </div>
         )}
       </HpointWebviewFrame>
     );
@@ -365,7 +395,7 @@ function RechargeAuthContent() {
   const isExpiredOrError = authPhase === "EXPIRED" || authPhase === "ERROR";
 
   return (
-    <HpointWebviewFrame>
+    <HpointWebviewFrame onClose={handleClose}>
       <section className="mt-6 text-center">
         <h1 className="text-xl font-bold leading-8 text-zinc-900">
           h.point 앱 알림 또는 QR 스캔으로
