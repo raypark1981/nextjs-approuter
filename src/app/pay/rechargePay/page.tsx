@@ -12,7 +12,7 @@
 // 한 번 받아옵니다. ptcdId / ptcoChId / clientEnv / ptcoOrigin 파라미터는
 // 읽지 않고, 인증 화면으로 이동할 때 그대로 이어 붙이기만 합니다.
 
-import { useState } from "react";
+import { useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import BankLogo from "@/components/bank-logo";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
@@ -30,6 +30,10 @@ import { pickFlowParams } from "@/lib/register-account-flow";
 // 입력 상한. 충전 가능 금액을 넘으면 ⑨ 안내 문구로 막지만, 숫자가 화면 밖으로 넘치지 않도록 자릿수는 제한합니다.
 // 서버에서 받지 않고 프론트에 고정합니다.
 const MAX_INPUT_AMOUNT = 99999999;
+
+// 충전 단위이자 최소 충전 금액(원). [충전하기]를 눌렀을 때 이 단위가 아니면 ⑨ 자리에 안내합니다.
+// 서버(자바)도 같은 기준으로 막으니, 값을 바꿀 때는 서버와 같이 맞춥니다.
+const CHARGE_UNIT = 1000;
 
 // ⑩ 빠른 금액 추가 버튼 (누른 만큼 현재 금액에 더함). 서버에서 받지 않고 프론트에 고정합니다.
 // 설계도 사진에서 읽은 값이라 정확한 금액 구성은 확인이 필요합니다.
@@ -89,15 +93,32 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
   const [isRequestingAuth, setIsRequestingAuth] = useState(false);
   const [authRequestError, setAuthRequestError] = useState("");
 
+  // [클라이언트 state] ⑨ [충전하기]를 눌렀는데 1,000원 단위가 아니라서 막혔는지. 금액을 바꾸면 changeChargeAmount 가 false 로 되돌립니다.
+  const [isInputError, setIsInputError] = useState(false);
+
   // [클라이언트 파생값] ⑨ 충전 가능 금액을 넘었는지 / ⑬ [충전하기]를 누를 수 있는지
   const isOverLimit = chargeAmount > chargeableAmount;
   const canCharge = chargeAmount > 0 && !isOverLimit && linkedAccount != null;
+
+  // [클라이언트 파생값] ⑨ 자리에 보여줄 안내 문구. 한도 초과가 우선이고, 둘 다 아니면 빈 문자열(= 자리 자체를 그리지 않음)입니다.
+  let amountGuideMessage = "";
+  if (isOverLimit) {
+    amountGuideMessage = `충전 가능 금액(${formatNumber(chargeableAmount)}P)을 초과했어요.`;
+  } else if (isInputError) {
+    amountGuideMessage = `충전 금액은 ${formatNumber(CHARGE_UNIT)}원 단위로 입력해주세요.`;
+  }
+
+  // [클라이언트 함수] 충전 금액을 바꾸는 모든 곳(입력/키패드/빠른추가/지우기)이 이 함수를 거칩니다. 금액이 바뀌면 입력 오류 안내는 지웁니다.
+  function changeChargeAmount(nextAmount: number) {
+    setChargeAmount(nextAmount);
+    setIsInputError(false);
+  }
 
   // ▶ 옮기는 순서 3. handleKeypadPress
   // [클라이언트 함수] ⑫ 키패드 버튼 클릭
   function handleKeypadPress(key: KeypadKey) {
     if (key === "backspace") {
-      setChargeAmount(Math.floor(chargeAmount / 10));
+      changeChargeAmount(Math.floor(chargeAmount / 10));
       return;
     }
 
@@ -108,19 +129,32 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
       return;
     }
 
-    setChargeAmount(nextAmount);
+    changeChargeAmount(nextAmount);
   }
 
   // ▶ 옮기는 순서 4. handleQuickAdd
   // [클라이언트 함수] ⑩ 빠른 금액 추가 버튼 클릭
   function handleQuickAdd(addAmount: number) {
-    setChargeAmount(Math.min(chargeAmount + addAmount, MAX_INPUT_AMOUNT));
+    changeChargeAmount(Math.min(chargeAmount + addAmount, MAX_INPUT_AMOUNT));
+  }
+
+  // [클라이언트 함수] ⑦ 금액 입력칸에 직접 입력 (키패드와 같은 chargeAmount 를 바꿉니다)
+  // 숫자가 아닌 글자(콤마 포함)는 버리고, 비우면 0, 입력 가능한 최대 금액을 넘는 입력은 무시합니다.
+  function handleAmountInputChange(event: ChangeEvent<HTMLInputElement>) {
+    const onlyDigits = event.target.value.replace(/\D/g, "");
+    const nextAmount = onlyDigits === "" ? 0 : Number(onlyDigits);
+
+    if (nextAmount > MAX_INPUT_AMOUNT) {
+      return;
+    }
+
+    changeChargeAmount(nextAmount);
   }
 
   // ▶ 옮기는 순서 5. handleClearAmount
   // [클라이언트 함수] ⑧ 금액 지우기 버튼 클릭
   function handleClearAmount() {
-    setChargeAmount(0);
+    changeChargeAmount(0);
   }
 
   // ▶ 옮기는 순서 6. handleOpenNotice
@@ -134,6 +168,12 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
   // 푸시를 먼저 보내고 화면을 옮기는 순서입니다. (이동한 화면이 곧바로 인증 상태를 폴링하므로 요청번호가 필요)
   async function handleCharge() {
     if (linkedAccount == null) {
+      return;
+    }
+
+    // 1,000원 미만이거나 1,000원 단위가 아니면 인증을 요청하지 않고 ⑨ 자리에 안내합니다.
+    if (chargeAmount < CHARGE_UNIT || chargeAmount % CHARGE_UNIT !== 0) {
+      setIsInputError(true);
       return;
     }
 
@@ -221,13 +261,24 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
 
       {/* ⑦ 입력한 금액 / ⑧ 지우기 */}
       <div className="mt-4 flex items-center justify-between border-b border-zinc-200 pb-2">
-        <p
-          className={`text-3xl font-bold ${
+        {/* 키패드와 직접 입력을 같이 씁니다. 입력칸 너비는 글자 수(ch)에 맞춰 "원"이 숫자 바로 옆에 붙게 합니다. */}
+        <div
+          className={`flex min-w-0 items-baseline text-3xl font-bold ${
             chargeAmount > 0 ? "text-zinc-900" : "text-zinc-300"
           }`}
         >
-          {formatNumber(chargeAmount)}원
-        </p>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={chargeAmount > 0 ? formatNumber(chargeAmount) : ""}
+            placeholder="0"
+            onChange={handleAmountInputChange}
+            aria-label="충전 금액"
+            style={{ width: `${Math.max(formatNumber(chargeAmount).length, 1)}ch` }}
+            className="min-w-0 bg-transparent placeholder:text-zinc-300 focus:outline-none"
+          />
+          <span>원</span>
+        </div>
         <button
           type="button"
           onClick={handleClearAmount}
@@ -238,12 +289,10 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
         </button>
       </div>
 
-      {/* ⑨ 안내/오류 문구 자리 (충전 가능 금액 초과 시) */}
-      <p className="mt-2 min-h-4 text-xs text-red-500">
-        {isOverLimit
-          ? `충전 가능 금액(${formatNumber(chargeableAmount)}P)을 초과했어요.`
-          : ""}
-      </p>
+      {/* ⑨ 안내/오류 문구 자리 (충전 가능 금액 초과 시 / [충전하기]를 눌렀을 때 1,000원 단위가 아닐 때) */}
+      {amountGuideMessage !== "" && (
+        <p className="mt-2 text-xs text-red-500">{amountGuideMessage}</p>
+      )}
 
       {/* ⑩ 빠른 금액 추가 */}
       <div className="mt-2 grid grid-cols-4 gap-2">
