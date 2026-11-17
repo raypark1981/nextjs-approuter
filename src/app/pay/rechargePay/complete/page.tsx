@@ -15,7 +15,7 @@ import { useSearchParams } from "next/navigation";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
 import { useChargeResult } from "@/features/pay/rechargeComplete/hook/useRechargeComplete";
 import { APRVL_LEDG_NO_PARAM } from "@/lib/charge-auth-api";
-import { NO_RECEIVER_NOTICE, sendResultAndClose } from "@/lib/partner-message";
+import { NO_RECEIVER_NOTICE, buildResultPayload, sendResultAndClose } from "@/lib/partner-message";
 
 // 포인트를 "100,000P" 모양으로 바꿉니다.
 function formatPoint(point: number): string {
@@ -47,13 +47,8 @@ function RechargeCompleteContent() {
       return;
     }
 
-    // 임시 확인 TODO payload 의 action / result / data(chargeAmount) 값은 연동 가이드에서 확인된 값이 아니라 임의로 정한 값입니다.
-    // 계열사와 약속된 형식을 확인하면 맞춰야 합니다.
-    const sendChannel = sendResultAndClose({
-      action: "recharge",
-      result: "SUCCESS",
-      data: { chargeAmount: chargeResultQuery.data.chargeAmount },
-    });
+    // 가이드 형식: { event: "rechargePay", status: "SUCCESS", resultCode: "0000" } (충전 금액 같은 부가 데이터는 없습니다)
+    const sendChannel = sendResultAndClose(buildResultPayload("rechargePay", "SUCCESS"));
 
     if (sendChannel === "NONE") {
       // 직접 접속해서 전달할 곳이 없습니다. 조용히 아무 일도 안 일어나면 헷갈리니 안내합니다.

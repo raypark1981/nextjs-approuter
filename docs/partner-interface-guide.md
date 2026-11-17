@@ -31,28 +31,32 @@ H.Point는 아래 순서로 한 가지 방식으로만 전달합니다. (`sendRe
 ```js
 window.addEventListener("message", (event) => {
   if (event.origin !== "https://H.Point도메인") return; // 보낸 곳 확인 필수
-  const { action, result, data } = event.data;
-  // action/result 로 분기
+  const { event: eventName, status, resultCode } = event.data;
+  // eventName/status 로 분기
 });
 ```
 
-## 3. payload 형식 (초안 - 협의 후 확정)
+## 3. payload 형식
 
 ```json
-{ "action": "registerAccount", "result": "SUCCESS", "data": { } }
+{ "event": "rechargePay", "status": "SUCCESS", "resultCode": "0000" }
 ```
 
-| 화면 / 시점 | action | result | data |
+- `event`: 계좌등록 `registerAccount` | 충전결제 `rechargePay` | 자동충전 설정 `autoChargeSetting`
+  - `autoChargeSetting` 은 가이드에서 확인되지 않은 H.Point 쪽 임의의 이름입니다. 계열사와 약속된 이름이 있으면 알려 주세요.
+- `status`: `SUCCESS` | `FAIL` | `CANCEL`
+- `resultCode`: `SUCCESS` "0000" | `FAIL` "9000" | `CANCEL` "4000"
+
+| 화면 / 시점 | event | status | resultCode |
 |---|---|---|---|
-| 충전계좌 관리 [확인] | `registerAccount` | `SUCCESS` | `linkedAccount`: `{ "bankName": "우리은행", "acntNoLast4": "7392" }` (1순위 연동계좌) |
-| 충전계좌 관리 [확인] (토스 계좌 인증 실패/취소로 돌아온 상태) | `registerAccount` | `FAIL` | 없음 |
-| 충전계좌 관리 닫기(X) | `registerAccount` | `CANCEL` | 없음 |
-| 충전 화면 / 충전 인증 화면 닫기(X) | `recharge` | `CANCEL` | 없음 |
-| 충전 실패 화면 [닫기] | `recharge` | `FAIL` | 없음 |
-| 충전 완료 [확인] | `recharge` | `SUCCESS` | `{ "chargeAmount": 100000 }` |
-| 자동충전 설정 완료(앱에서 설정 후 감지) | `autoChargeSetting` | `SUCCESS` | `{ "autoChrgYn": "Y" }` |
-| 자동충전 설정 화면 닫기(X) | `autoChargeSetting` | `CANCEL` | 없음 |
+| 충전계좌 관리 [확인] | `registerAccount` | `SUCCESS` | `0000` |
+| 충전계좌 관리 [확인] (토스 계좌 인증 실패/취소로 돌아온 상태) | `registerAccount` | `FAIL` | `9000` |
+| 충전계좌 관리 닫기(X) | `registerAccount` | `CANCEL` | `4000` |
+| 충전 화면 / 충전 인증 화면 닫기(X) | `rechargePay` | `CANCEL` | `4000` |
+| 충전 실패 화면 [닫기] | `rechargePay` | `FAIL` | `9000` |
+| 충전 완료 [확인] | `rechargePay` | `SUCCESS` | `0000` |
+| 자동충전 설정 완료(앱에서 설정 후 감지) | `autoChargeSetting` | `SUCCESS` | `0000` |
+| 자동충전 설정 화면 닫기(X) | `autoChargeSetting` | `CANCEL` | `4000` |
 
 - 인증 만료나 서버 오류처럼 화면에서 다시 시도할 수 있는 상황은 메시지를 보내지 않고, 사용자가 닫기(X/[닫기])를 눌렀을 때만 보냅니다.
 - 사용자가 브라우저 창의 닫기 버튼으로 직접 닫으면 아무 메시지도 가지 않습니다. 이 경우도 처리해 주세요.
-- 위 `action` 이름, `result` 값, `data` 필드는 **협의가 필요한 초안**입니다. 계열사 쪽에서 필요한 값이나 이미 정해 둔 형식이 있으면 알려 주세요.

@@ -7,7 +7,7 @@
 //  - 모바일 브라우저: h.point앱으로 이동 + 스토어 버튼 화면 (features/app/auto-charge 의 AutoChargeView, 3초 뒤 앱 자동 실행)
 //
 // 화면이 뜬 뒤에는 자동충전 사용 여부(AUTO_CHRG_YN)를 2초마다 확인하고, 앱에서 설정이 끝나 "Y"가 되면
-// 결과(autoChargeSetting / SUCCESS)를 제휴사에 postMessage로 보낸 뒤 창을 닫습니다. (sendResultAndClose, docs/postmessage-guide.md)
+// 결과({event: "autoChargeSetting", status: "SUCCESS", resultCode: "0000"})를 제휴사에 postMessage로 보낸 뒤 창을 닫습니다. (sendResultAndClose, docs/postmessage-guide.md)
 //
 // 아직 없는 것(정해지면 채울 곳):
 //  - PC 화면의 실제 QR 값(지금은 자리표시)
@@ -18,7 +18,7 @@ import { AppInstallQrView } from "@/features/app/app-install-qr/components/view/
 import { AutoChargeView } from "@/features/app/auto-charge/components/view/AutoChargeView";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
 import { useAutoChargeYn } from "@/features/etc/autoPayInvite/hook/useAutoPayInvite";
-import { NO_RECEIVER_NOTICE, sendResultAndClose } from "@/lib/partner-message";
+import { NO_RECEIVER_NOTICE, buildResultPayload, sendResultAndClose } from "@/lib/partner-message";
 
 type DeviceKind = "pc" | "mobile";
 
@@ -73,9 +73,8 @@ function AutoPayInviteView() {
 
   // [클라이언트 함수] 자동충전이 켜졌을 때(앱에서 설정 완료) → 제휴사에 결과를 보내고 창을 닫습니다.
   function sendAutoChargeSettingSuccess() {
-    // 임시 확인 TODO payload 의 action / result / data 값은 연동 가이드에서 확인된 값이 아니라 임의로 정한 값입니다.
-    // 계열사와 약속된 형식을 확인하면 맞춰야 합니다. (확인된 것은 "payload 를 sendResultAndClose 로 보낸다"는 것뿐)
-    const sendChannel = sendResultAndClose({ action: "autoChargeSetting", result: "SUCCESS", data: { autoChrgYn: "Y" } });
+    // payload 모양(event/status/resultCode)은 연동 가이드 형식입니다. 임시 확인 TODO event 이름 autoChargeSetting 은 가이드에서 확인된 값이 아니라 임의로 정한 값입니다.
+    const sendChannel = sendResultAndClose(buildResultPayload("autoChargeSetting", "SUCCESS"));
 
     if (sendChannel === "NONE") {
       // 직접 접속해서 전달할 곳이 없습니다. 조용히 아무 일도 안 일어나면 헷갈리니 안내합니다.
@@ -85,8 +84,8 @@ function AutoPayInviteView() {
 
   // [클라이언트 함수] 우측 상단 X → 설정하지 않고 닫기. 제휴사에는 CANCEL 을 알립니다.
   function handleClose() {
-    // 임시 확인 TODO 이 payload(action / result)도 확인되지 않은 임의의 값입니다. X(닫기)를 눌렀을 때 CANCEL 을 보낸다는 것 자체도 임의로 정했습니다.
-    const sendChannel = sendResultAndClose({ action: "autoChargeSetting", result: "CANCEL" });
+    // payload 모양(event/status/resultCode)은 연동 가이드 형식입니다. 임시 확인 TODO event 이름 autoChargeSetting 과 X(닫기)에서 CANCEL 을 보낸다는 동작은 임의로 정했습니다.
+    const sendChannel = sendResultAndClose(buildResultPayload("autoChargeSetting", "CANCEL"));
 
     if (sendChannel === "NONE") {
       setSendFailNotice(NO_RECEIVER_NOTICE);

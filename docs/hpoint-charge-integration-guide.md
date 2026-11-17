@@ -141,7 +141,7 @@ H.Point 쪽에서 계열사에 제공하는 "결제충전 연동 가이드"(Conf
 
 | URL | 파일 | 상태 |
 |---|---|---|
-| `/etc/autoPay-invite` | `src/app/etc/autoPay-invite/page.tsx` | PC=`features/app/app-install-qr`의 `AppInstallQrView`(QR **자리표시**, 스캔 안 됨), 모바일=`features/app/auto-charge`의 `AutoChargeView`(H_ETC_CHA1_100: h.point앱 이동 안내 + Google Play/App Store 버튼, **3초 뒤 앱 자동 실행**: Android `intent://`, iOS `hpoint://{scheme}`, 그 밖은 앱 다운로드 안내 페이지. 회사 코드의 `executeApp`을 옮김). 화면이 뜨면 `autoChargeInquiry.nhd` 로 `AUTO_CHRG_YN` 을 2초마다 폴링(`features/etc/autoPayInvite`, 화면의 `setInterval` + 훅의 `refetch`)하고, `Y`가 되면 `autoChargeSetting / SUCCESS` 를 postMessage 로 보내고 창을 닫는다. X 버튼은 `CANCEL`. SSO 는 아직 없음 |
+| `/etc/autoPay-invite` | `src/app/etc/autoPay-invite/page.tsx` | PC=`features/app/app-install-qr`의 `AppInstallQrView`(QR **자리표시**, 스캔 안 됨), 모바일=`features/app/auto-charge`의 `AutoChargeView`(H_ETC_CHA1_100: h.point앱 이동 안내 + Google Play/App Store 버튼, **3초 뒤 앱 자동 실행**: Android `intent://`, iOS `hpoint://{scheme}`, 그 밖은 앱 다운로드 안내 페이지. 회사 코드의 `executeApp`을 옮김). 화면이 뜨면 `autoChargeInquiry.nhd` 로 `AUTO_CHRG_YN` 을 2초마다 폴링(`features/etc/autoPayInvite`, 화면의 `setInterval` + 훅의 `refetch`)하고, `Y`가 되면 `{event: "autoChargeSetting", status: "SUCCESS", resultCode: "0000"}`(가이드 형식, event 이름만 임의)를 postMessage 로 보내고 창을 닫는다. X 버튼은 `CANCEL (4000)`. SSO 는 아직 없음 |
 | `/pay/registerAccount` | `src/app/pay/registerAccount/page.tsx` | 화면 완료. 6번(+계좌 등록하기)→8번(게이트)→9번(취소)로 돌아오기만 동작. 7번·10번 [확인]은 동작 없음. 계좌 목록은 샘플 데이터 |
 | `/pay/rechargePay` | `src/app/pay/rechargePay/page.tsx` | 충전 화면 완료. 키패드/빠른 금액/지우기, 충전 가능 금액 초과 안내, ④ [?] → 유의사항 팝업 열고 닫기, [충전하기] → 앱 푸시 가상 발송 후 `/pay/rechargeAuth`로 이동. 충전 한도·잔액·계좌는 샘플, 유의사항 문구는 자리표시 |
 | (공통 틀) | `src/components/hpoint-webview-frame.tsx` | H.Point 로고 헤더 + 폭 최대 500px 중앙 정렬 |
@@ -232,7 +232,7 @@ H.Point 쪽(`nextjs-approuter`)을 먼저 띄운 상태에서 확인하세요.
 - [인증 완료]는 "자동 인증 처리가 안 될 때" 지금 상태를 한 번 더 확인하는 버튼이다. 아직이면 안내만 나온다.
 - 만료되면 [인증 다시 보내기]로 새 푸시를 보내고 새 authId로 다시 폴링한다. 푸시 발송이 실패하면(`pushYn=N`) "QR 코드로 인증해주세요" 안내가 뜬다.
 - 완료(`APPROVED`)되면 인증 화면이 **바로 `chargeExecute`를 한 번 부르고**("충전을 진행하고 있어요" 안내), 받은 `aprvlLedgNo`를 붙여 `router.replace('/pay/rechargePay/complete?aprvlLedgNo=...&(ptcoOrigin 등))` 로 충전 완료 화면(H_ETC_CHA1_170)으로 보낸다. 충전 금액/계좌/authId는 주소에서 뺀다. 충전이 실패하면 인증 화면에 머물며 [다시 시도]가 나온다.
-- 충전 완료 화면(`/pay/rechargePay/complete`)은 `chargeResult`로 "+100,000P / 충전 전 / 충전 후"를 보여주고, [확인]이 제휴사에 `recharge / SUCCESS`(`chargeAmount`는 서버가 읽은 값)를 postMessage로 보낸 뒤 창을 닫는다. 설계도 10번의 "다시 주문서로 돌아갑니다" 자동 복귀는 만들지 않았다(확인 필요). 충전 실패 화면의 [닫기]는 `recharge / FAIL`, 충전/충전 인증 화면의 X는 `recharge / CANCEL`을 보낸다(전부 임의로 정한 값. 전체 목록은 `src/lib/partner-message.ts` 상단 주석).
+- 충전 완료 화면(`/pay/rechargePay/complete`)은 `chargeResult`로 "+100,000P / 충전 전 / 충전 후"를 보여주고, [확인]이 제휴사에 `{event: "rechargePay", status: "SUCCESS", resultCode: "0000"}`(가이드 형식, 충전 금액은 싣지 않는다)를 postMessage로 보낸 뒤 창을 닫는다. 설계도 10번의 "다시 주문서로 돌아갑니다" 자동 복귀는 만들지 않았다(확인 필요). 충전 실패 화면의 [닫기]는 `rechargePay / FAIL (9000)`, 충전/충전 인증 화면의 X는 `rechargePay / CANCEL (4000)`을 보낸다(payload 모양은 가이드, 어느 시점에 보내는지는 임의로 정함. 전체 목록은 `src/lib/partner-message.ts` 상단 주석).
 - 로컬 DB에 원장 두 테이블이 없어서 축소판 DDL을 `java-goods-legacy/docs/sql/local-charge-ledger-tables.sql` 에 두었다. (회사 DB에는 이미 있음)
 - QR은 상태 조회 응답의 `qrValue`로 `QRCodeSVG`가 그린다. 첫 응답이 오기 전까지만 자리표시 그림(`src/components/placeholder-qr-code.tsx`)이 보인다.
 - 아직 없는 것: 실제 충전 처리(지금은 더미), 푸시 클릭 시 앱 인증 화면(14번), 앱 웹뷰에서의 동작.

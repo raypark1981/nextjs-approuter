@@ -23,7 +23,7 @@
 **보내기** — `받는창.postMessage(메시지, 받는창의 origin)`
 
 ```ts
-window.opener.postMessage({ action: "registerAccount", result: "SUCCESS" }, "http://localhost:3001");
+window.opener.postMessage({ event: "registerAccount", status: "SUCCESS", resultCode: "0000" }, "http://localhost:3001");
 //                         ↑ 보낼 내용(객체 OK)                               ↑ targetOrigin: 받는 창의 origin. 정확히 적어야 한다
 ```
 
@@ -73,12 +73,12 @@ window.addEventListener("message", (event) => {
 payload 예 (계좌 관리 [확인] 버튼이 보내는 값. 이 객체 그대로 도착):
 
 ```json
-{ "action": "registerAccount", "result": "SUCCESS",
-  "data": { "linkedAccount": { "bankName": "우리은행", "acntNoLast4": "7392" } } }
+{ "event": "registerAccount", "status": "SUCCESS", "resultCode": "0000" }
 ```
 
-`action` 은 `registerAccount`(계좌등록) / `recharge`(충전) / `autoChargeSetting`(자동충전 설정), `result` 는 `SUCCESS` / `CANCEL` / `FAIL` 입니다.
-`action`/`data` 모양은 가이드 원문이 정한 값이 아니라 이 프로토타입에서 정한 값이라, 계열사와 약속된 형식이 있으면 맞춰야 합니다.
+payload 모양은 연동 가이드가 정한 형식입니다. `event` 는 `registerAccount`(계좌등록) / `rechargePay`(충전결제), `status` 는 `SUCCESS` / `FAIL` / `CANCEL`,
+`resultCode` 는 각각 `"0000"` / `"9000"` / `"4000"` 입니다.
+자동충전 설정은 같은 형식에 `event: "autoChargeSetting"` 을 씁니다. 이 event 이름만 가이드에서 확인되지 않은 임의의 값입니다. 계열사와 약속된 이름이 있으면 맞춰야 합니다.
 
 두 사이트는 별도 프로젝트라 코드를 공유할 수 없어서, **payload 모양을 양쪽에 각각 적어 뒀습니다.**
 
@@ -92,7 +92,7 @@ payload 예 (계좌 관리 [확인] 버튼이 보내는 값. 이 객체 그대�
      ?...&ptcoOrigin=http://localhost:3001") ────▶  화면이 뜸 (window.opener = 제휴사 창)
                                                     ...사용자가 [확인] 클릭
                                                     ptcoOrigin(없으면 "*")으로 targetOrigin 결정
-   ◀──── window.opener.postMessage({action, result, data}, "http://localhost:3001")
+   ◀──── window.opener.postMessage({event, status, resultCode}, "http://localhost:3001")
    message 이벤트 도착
    event.origin === H.Point 인지 확인 ✔
    주문서를 자동충전 ON으로 갱신                      window.close()  (팝업 닫힘)
@@ -112,8 +112,8 @@ payload 예 (계좌 관리 [확인] 버튼이 보내는 값. 이 객체 그대�
 
 | # | 해볼 것 | 기대 결과 |
 |---|---|---|
-| 1 | 주문서를 3·4번(자동충전 ON)으로 → [연동계좌] → 팝업에서 [확인] | 팝업이 닫히고 3001 로그에 `작업 결과 registerAccount/SUCCESS` 가 찍힌다 |
-| 2 | 주문서 1·2번 상태에서 [자동충전 설정 하러 가기] → 팝업 | 팝업이 `/etc/autoPay-invite` 로 열린다. 앱에서 설정이 끝나(`AUTO_CHRG_YN=Y`) 폴링이 감지하면 `autoChargeSetting/SUCCESS` 를 보내고 닫힌다 |
+| 1 | 주문서를 3·4번(자동충전 ON)으로 → [연동계좌] → 팝업에서 [확인] | 팝업이 닫히고 3001 로그에 `작업 결과 registerAccount/SUCCESS (0000)` 가 찍힌다 |
+| 2 | 주문서 1·2번 상태에서 [자동충전 설정 하러 가기] → 팝업 | 팝업이 `/etc/autoPay-invite` 로 열린다. 앱에서 설정이 끝나(`AUTO_CHRG_YN=Y`) 폴링이 감지하면 `autoChargeSetting/SUCCESS (0000)` 를 보내고 닫힌다 |
 | 3 | `/pay/registerAccount`를 **주소창으로 직접** 열어서 [확인] | 창이 안 닫히고 "window.opener가 없어요" 안내가 뜬다 (팝업이 아니라서 보낼 곳이 없다) |
 
 ## 9. 자주 겪는 문제
@@ -124,7 +124,7 @@ payload 예 (계좌 관리 [확인] 버튼이 보내는 값. 이 객체 그대�
 | `window.opener`가 `null` | 팝업이 아니라 직접 접속했거나, `noopener`로 열었다. `<a target="_blank">` 링크는 기본이 `noopener`라서 `window.open()`으로 열어야 한다 |
 | 팝업이 안 열린다 | 브라우저 팝업 차단. **사용자 클릭 이벤트 안에서** `window.open()`을 호출해야 한다 |
 | 같은 메시지가 두 번 처리된다 | 리스너를 떼지 않았거나, 개발 모드의 React StrictMode가 effect를 두 번 실행해서 리스너가 중복 등록됐다. cleanup에서 `removeEventListener` |
-| 내 메시지가 이상한 것과 섞여 온다 | 개발도구/확장 프로그램도 같은 `message` 이벤트를 쓴다. `event.origin` 검사와 `action`/`result` 모양 검증으로 걸러낸다 |
+| 내 메시지가 이상한 것과 섞여 온다 | 개발도구/확장 프로그램도 같은 `message` 이벤트를 쓴다. `event.origin` 검사와 `event`/`status` 모양 검증으로 걸러낸다 |
 
 ## 10. 아직 안 한 것 / 알아 둘 것
 

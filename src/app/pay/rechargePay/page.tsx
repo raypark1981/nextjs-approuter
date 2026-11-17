@@ -24,7 +24,7 @@ import {
 } from "@/lib/charge-auth-api";
 import { useChargeInit, useRequestChargeAuth } from "@/features/pay/rechargePay/hook/useRechargePay";
 import type { ChargeInit } from "@/features/pay/rechargePay/types";
-import { NO_RECEIVER_NOTICE, sendResultAndClose } from "@/lib/partner-message";
+import { NO_RECEIVER_NOTICE, buildResultPayload, sendResultAndClose } from "@/lib/partner-message";
 import { pickFlowParams } from "@/lib/register-account-flow";
 
 // 입력 상한. 충전 가능 금액을 넘으면 ⑨ 안내 문구로 막지만, 숫자가 화면 밖으로 넘치지 않도록 자릿수는 제한합니다.
@@ -166,8 +166,8 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
   // ▶ 옮기는 순서 7. handleCloseNotice (6번과 한 쌍)
   // [클라이언트 함수] 우측 상단 X → 충전하지 않고 닫기. 제휴사에는 CANCEL 을 알립니다.
   function handleClose() {
-    // 임시 확인 TODO 이 payload(recharge / CANCEL)도 확인되지 않은 임의의 값입니다. X(닫기)를 누르면 CANCEL 을 보낸다는 동작 자체도 임의로 정했습니다.
-    const sendChannel = sendResultAndClose({ action: "recharge", result: "CANCEL" });
+    // payload 모양(event/status/resultCode)은 연동 가이드 형식입니다. 임시 확인 TODO X(닫기)를 누르면 CANCEL 을 보낸다는 동작은 임의로 정했습니다.
+    const sendChannel = sendResultAndClose(buildResultPayload("rechargePay", "CANCEL"));
 
     if (sendChannel === "NONE") {
       setAuthRequestError(NO_RECEIVER_NOTICE);

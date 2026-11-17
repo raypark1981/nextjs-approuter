@@ -34,7 +34,7 @@ import {
 import { useExecuteCharge, useRechargeAuth } from "@/features/pay/rechargeAuth/hook/useRechargeAuth";
 import type { ChargeAuthStatusResult } from "@/features/pay/rechargeAuth/types";
 import { useRequestChargeAuth } from "@/features/pay/rechargePay/hook/useRechargePay";
-import { NO_RECEIVER_NOTICE, sendResultAndClose } from "@/lib/partner-message";
+import { NO_RECEIVER_NOTICE, buildResultPayload, sendResultAndClose } from "@/lib/partner-message";
 
 // 인증 상태를 서버에 물어보는 간격 (자동충전 ON 폴링과 같은 2초)
 const POLL_INTERVAL_MS = 2000;
@@ -335,8 +335,8 @@ function RechargeAuthContent() {
 
   // [클라이언트 함수] 우측 상단 X → 인증/충전을 그만두고 닫기. 제휴사에는 CANCEL 을 알립니다.
   function handleClose() {
-    // 임시 확인 TODO 이 payload(recharge / CANCEL)도 확인되지 않은 임의의 값입니다. X(닫기)를 누르면 CANCEL 을 보낸다는 동작 자체도 임의로 정했습니다.
-    const sendChannel = sendResultAndClose({ action: "recharge", result: "CANCEL" });
+    // payload 모양(event/status/resultCode)은 연동 가이드 형식입니다. 임시 확인 TODO X(닫기)를 누르면 CANCEL 을 보낸다는 동작은 임의로 정했습니다.
+    const sendChannel = sendResultAndClose(buildResultPayload("rechargePay", "CANCEL"));
 
     if (sendChannel === "NONE") {
       setNoticeMessage(NO_RECEIVER_NOTICE);
@@ -345,8 +345,8 @@ function RechargeAuthContent() {
 
   // [클라이언트 함수] 충전 실패 화면의 [닫기] → 충전하지 못한 채 닫기. 제휴사에는 FAIL 을 알립니다.
   function handleCloseAfterChargeFailed() {
-    // 임시 확인 TODO 이 payload(recharge / FAIL)도 확인되지 않은 임의의 값이고, 충전 실패 화면에서 [닫기]가 FAIL 을 보낸다는 동작도 임의로 정했습니다.
-    const sendChannel = sendResultAndClose({ action: "recharge", result: "FAIL" });
+    // payload 모양(event/status/resultCode)은 연동 가이드 형식입니다. 임시 확인 TODO 충전 실패 화면에서 [닫기]가 FAIL 을 보낸다는 동작은 임의로 정했습니다.
+    const sendChannel = sendResultAndClose(buildResultPayload("rechargePay", "FAIL"));
 
     if (sendChannel === "NONE") {
       setNoticeMessage(NO_RECEIVER_NOTICE);

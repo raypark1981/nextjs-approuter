@@ -21,7 +21,7 @@ import { useSearchParams } from "next/navigation";
 import Script from "next/script";
 import BankLogo from "@/components/bank-logo";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
-import { NO_RECEIVER_NOTICE, sendResultAndClose } from "@/lib/partner-message";
+import { NO_RECEIVER_NOTICE, buildResultPayload, sendResultAndClose } from "@/lib/partner-message";
 import { REGISTER_RESULT_PARAM } from "@/lib/register-account-flow";
 import { isTossSdkLoaded, startTossBillingAuth, TOSS_SDK_URL } from "@/lib/toss-billing-auth";
 
@@ -252,8 +252,8 @@ function RegisterAccountContent() {
 
   // [클라이언트 함수] 우측 상단 X → 변경 없이 닫기. 제휴사에는 CANCEL 을 알립니다.
   function handleClose() {
-    // 임시 확인 TODO 이 payload(registerAccount / CANCEL)도 확인되지 않은 임의의 값입니다. X(닫기)를 누르면 CANCEL 을 보낸다는 동작 자체도 임의로 정했습니다.
-    const sendChannel = sendResultAndClose({ action: "registerAccount", result: "CANCEL" });
+    // payload 모양(event/status/resultCode)은 연동 가이드 형식입니다. 임시 확인 TODO X(닫기)를 누르면 CANCEL 을 보낸다는 동작은 임의로 정했습니다.
+    const sendChannel = sendResultAndClose(buildResultPayload("registerAccount", "CANCEL"));
 
     if (sendChannel === "NONE") {
       setSendFailNotice(NO_RECEIVER_NOTICE);
@@ -264,9 +264,9 @@ function RegisterAccountContent() {
   // (연동 가이드의 sendResultAndClose) 제휴사 주소는 sendResultAndClose 가 URL 의 ptcoOrigin 파라미터에서 직접 읽습니다.
   function handleConfirm() {
     // 토스 계좌 인증이 실패하거나 취소되어 돌아온 상태(?registerResult=FAIL)에서 [확인]을 누르면 실패를 알립니다.
-    // 임시 확인 TODO 이 payload(registerAccount / FAIL)도 확인되지 않은 임의의 값이고, 실패 상태에서 [확인]이 FAIL 을 보낸다는 동작도 임의로 정했습니다.
+    // 임시 확인 TODO 실패 상태에서 [확인]이 FAIL 을 보낸다는 동작은 임의로 정했습니다. (payload 모양은 가이드 형식)
     if (registerResult === "FAIL") {
-      const failSendChannel = sendResultAndClose({ action: "registerAccount", result: "FAIL" });
+      const failSendChannel = sendResultAndClose(buildResultPayload("registerAccount", "FAIL"));
 
       if (failSendChannel === "NONE") {
         setSendFailNotice(NO_RECEIVER_NOTICE);
@@ -274,21 +274,8 @@ function RegisterAccountContent() {
       return;
     }
 
-    const priorityOneAccount = sampleChargeAccounts.find((account) => account.priority === 1);
-
-    // 임시 확인 TODO payload 의 action / result / data(linkedAccount: bankName, acntNoLast4) 값은 연동 가이드에서 확인된 값이 아니라 임의로 정한 값입니다.
-    // (주문서가 "연동계좌 | 우리은행(7932)"를 보여준다는 화면 구성을 보고 은행명과 끝 4자리를 담았을 뿐입니다) 계열사와 약속된 형식을 확인하면 맞춰야 합니다.
-    const sendChannel = sendResultAndClose({
-      action: "registerAccount",
-      result: "SUCCESS",
-      data: {
-        linkedAccount: {
-          bankName: priorityOneAccount?.bankName,
-          // 계좌번호는 이미 마스킹된 "****7392" 형태에서 끝 4자리만 전달합니다.
-          acntNoLast4: priorityOneAccount?.maskedAccountNumber.slice(-4),
-        },
-      },
-    });
+    // 가이드 형식: { event: "registerAccount", status: "SUCCESS", resultCode: "0000" } (연동계좌 정보 같은 부가 데이터는 없습니다)
+    const sendChannel = sendResultAndClose(buildResultPayload("registerAccount", "SUCCESS"));
 
     if (sendChannel === "NONE") {
       // 직접 접속해서 전달할 곳이 없습니다. 조용히 아무 일도 안 일어나면 헷갈리니 안내합니다.
