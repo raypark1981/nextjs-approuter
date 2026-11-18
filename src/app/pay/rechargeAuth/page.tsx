@@ -134,9 +134,13 @@ function RechargeAuthContent() {
       return;
     }
 
+    // 만료 시각은 "처음 한 번만" 서버의 남은 시간으로 잡습니다. 이후 폴링 응답으로 다시 잡으면 서버가 주는 초 단위 값과
+    // 응답 지연 때문에 1초 타이머가 줄여 놓은 숫자가 위아래로 튀어서 화면이 버벅입니다. (실제 만료는 서버가 EXPIRED 로 알려 줍니다)
+    // 폴링 effect 가 들고 있는 applyStatus 는 예전 렌더링의 것이라 expiresAtMs 를 직접 읽지 않고, 함수 형태로 이전 값을 받아 확인합니다.
+    // 재전송([인증 다시 보내기])은 아래 handleResend 쪽에서 새 만료 시각을 직접 덮어씁니다.
     const currentMs = Date.now();
     setNowMs(currentMs);
-    setExpiresAtMs(currentMs + statusResult.remainSec * 1000);
+    setExpiresAtMs((previousExpiresAtMs) => previousExpiresAtMs ?? currentMs + statusResult.remainSec * 1000);
     setAuthPhase("WAITING");
   }
 
