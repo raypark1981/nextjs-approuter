@@ -10,8 +10,8 @@
 //   - EXPIRED  : 시간이 지남 → [인증 다시 보내기]로 새 푸시를 보냅니다.
 // [인증 완료] 버튼은 "자동으로 인증 처리가 안 될 경우" 사용자가 직접 지금 상태를 한 번 더 확인하는 버튼입니다.
 //
-// URL 파라미터: authId(인증 요청번호), chargeAmt/acntSeq([인증 다시 보내기]에 필요),
-//               ptcoOrigin 등 제휴사가 붙여 준 값(그대로 이어 붙임). 정의는 src/lib/charge-auth-api.ts 참고.
+// URL 파라미터: authId(인증 요청번호), ptcoOrigin 등 제휴사가 붙여 준 값(그대로 이어 붙임). 정의는 src/lib/charge-auth-api.ts 참고.
+//               충전 금액/연동계좌 순번은 URL에 없습니다. 첫 인증 요청 때 서버(Redis)에 저장돼 있고, [인증 다시 보내기]도 authId 만 보냅니다.
 //
 // 인증이 끝나면(APPROVED) 이 화면이 바로 충전 API(chargeExecute.nhd)를 부르고, 받은 승인원장번호(aprvlLedgNo)를 들고
 // 충전 완료 화면(/pay/rechargePay/complete)으로 넘어갑니다. 충전 전/후 포인트 표시와 제휴사에 결과 전달은 그 화면이 합니다.
@@ -24,17 +24,16 @@ import HpointWebviewFrame from "@/components/hpoint-webview-frame";
 import PlaceholderQrCode from "@/components/placeholder-qr-code";
 import { isDevelopmentAppEnv } from "@/lib/app-hosts";
 import {
-  ACNT_SEQ_PARAM,
   APRVL_LEDG_NO_PARAM,
+  AUTH_EXPIRED_PARAM,
   AUTH_ID_PARAM,
-  CHARGE_AMOUNT_PARAM,
   PUSH_YN_PARAM,
   approveChargeAuthForTest,
 } from "@/lib/charge-auth-api";
-import { useExecuteCharge, useRechargeAuth } from "@/features/pay/rechargeAuth/hook/useRechargeAuth";
+import { useExecuteCharge, useRechargeAuth, useResendChargeAuth } from "@/features/pay/rechargeAuth/hook/useRechargeAuth";
 import type { ChargeAuthStatusResult } from "@/features/pay/rechargeAuth/types";
-import { useRequestChargeAuth } from "@/features/pay/rechargePay/hook/useRechargePay";
 import { NO_RECEIVER_NOTICE, buildResultPayload, sendResultAndClose } from "@/lib/partner-message";
+import { pickFlowParams } from "@/lib/register-account-flow";
 
 // 인증 상태를 서버에 물어보는 간격 (자동충전 ON 폴링과 같은 2초)
 const POLL_INTERVAL_MS = 2000;
@@ -69,7 +68,7 @@ export default function RechargeAuthPage() {
 //   9. useEffect 충전 실행(인증 완료 시)                  10. 마지막에 화면(return) - 충전 중 화면 → 대기 화면 순서
 function RechargeAuthContent() {
   const router = useRouter();
-  const requestChargeAuthMutation = useRequestChargeAuth();
+  const resendChargeAuthMutation = useResendChargeAuth();
   const executeChargeMutation = useExecuteCharge();
   const searchParams = useSearchParams();
 
@@ -232,15 +231,11 @@ function RechargeAuthContent() {
     }
   }
 
-  // ▶ 옮기는 순서 6. handleResend (useRequestChargeAuth 훅과 services의 requestChargeAuth가 먼저 있어야 함)
-  // [클라이언트 함수] [인증 다시 보내기] 클릭 → 새 인증 요청(앱 푸시 재발송) 후 새 요청번호로 다시 폴링
+  // ▶ 옮기는 순서 6. handleResend (useResendChargeAuth 훅과 services의 resendChargeAuth가 먼저 있어야 함)
+  // [클라이언트 함수] [인증 다시 보내기] 클릭 → 이전 요청번호(authId)만 보내 새 인증 요청(앱 푸시 재발송)을 받고, 새 요청번호로 다시 폴링
+  // 금액/연동계좌 순번은 보내지 않습니다. 서버가 처음 인증 요청 때 Redis 에 저장해 둔 값으로 새 요청을 만듭니다.
   async function handleResend() {
-    const chargeAmount = Number(searchParams.get(CHARGE_AMOUNT_PARAM));
-
-    const acntSeq = Number(searchParams.get(ACNT_SEQ_PARAM));
-
-    if (!Number.isInteger(chargeAmount) || chargeAmount <= 0 || !Number.isInteger(acntSeq) || acntSeq <= 0) {
-      setNoticeMessage("충전 금액이나 연동계좌를 알 수 없어요. 충전 화면에서 다시 시작해주세요.");
+    if (authId === null) {
       return;
     }
 
@@ -248,10 +243,16 @@ function RechargeAuthContent() {
     setNoticeMessage("");
 
     try {
-      const authResult = await requestChargeAuthMutation.mutateAsync({
-        chargeAmount,
-        acntSeq,
-      });
+      const authResult = await resendChargeAuthMutation.mutateAsync(authId);
+
+      // 서버에서 이전 인증 요청이 이미 지워졌으면(만료 후 여유 시간도 지남) 금액/계좌를 알 수 없어서 새로 만들 수 없습니다.
+      // 충전하기 화면으로 돌려보내 처음부터 다시 진행하게 합니다. (제휴사가 붙여 준 값은 그대로 이어 붙임, replace 라 뒤로 가기로 돌아오지 않음)
+      if (authResult.status === "EXPIRED" || !authResult.authId || authResult.remainSec === undefined) {
+        const restartParams = pickFlowParams(new URLSearchParams(searchParams.toString()));
+        restartParams.set(AUTH_EXPIRED_PARAM, "1");
+        router.replace(`/pay/rechargePay?${restartParams.toString()}`);
+        return;
+      }
 
       // 새 요청번호를 주소에도 반영해서, 새로고침해도 새 인증 요청을 이어서 확인하게 합니다.
       const nextParams = new URLSearchParams(searchParams.toString());
@@ -262,7 +263,7 @@ function RechargeAuthContent() {
       setNowMs(currentMs);
       setExpiresAtMs(currentMs + authResult.remainSec * 1000);
       pollFailureCountRef.current = 0;
-      setQrValue(authResult.qrValue);
+      setQrValue(authResult.qrValue ?? null);
       setAuthId(authResult.authId);
       setAuthPhase("WAITING");
       setNoticeMessage(
@@ -312,8 +313,6 @@ function RechargeAuthContent() {
       // 충전 금액은 URL 값이 아니라 서버가 원장에서 읽어 알려 줍니다. replace 라서 뒤로 가기로 이 화면에 돌아오지 않습니다.
       const nextParams = new URLSearchParams(searchParams.toString());
       nextParams.delete(AUTH_ID_PARAM);
-      nextParams.delete(CHARGE_AMOUNT_PARAM);
-      nextParams.delete(ACNT_SEQ_PARAM);
       nextParams.delete(PUSH_YN_PARAM);
       nextParams.set(APRVL_LEDG_NO_PARAM, chargeResult.aprvlLedgNo);
       router.replace(`/pay/rechargePay/complete?${nextParams.toString()}`);

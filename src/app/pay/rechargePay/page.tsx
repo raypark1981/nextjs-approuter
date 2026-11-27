@@ -16,12 +16,7 @@ import { useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import BankLogo from "@/components/bank-logo";
 import HpointWebviewFrame from "@/components/hpoint-webview-frame";
-import {
-  ACNT_SEQ_PARAM,
-  AUTH_ID_PARAM,
-  CHARGE_AMOUNT_PARAM,
-  PUSH_YN_PARAM,
-} from "@/lib/charge-auth-api";
+import { AUTH_EXPIRED_PARAM, AUTH_ID_PARAM, PUSH_YN_PARAM } from "@/lib/charge-auth-api";
 import { useChargeInit, useRequestChargeAuth } from "@/features/pay/rechargePay/hook/useRechargePay";
 import type { ChargeInit } from "@/features/pay/rechargePay/types";
 import { NO_RECEIVER_NOTICE, buildResultPayload, sendResultAndClose } from "@/lib/partner-message";
@@ -91,7 +86,13 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
 
   // [클라이언트 state] ⑬ 앱 푸시 요청을 보내는 중인지(중복 클릭 방지) / 요청이 실패했을 때 보여줄 안내 문구
   const [isRequestingAuth, setIsRequestingAuth] = useState(false);
-  const [authRequestError, setAuthRequestError] = useState("");
+  // 인증 화면에서 [인증 다시 보내기]를 눌렀는데 서버에서 이전 인증 요청이 이미 지워져서 돌아온 경우(authExpired=1)에는 처음부터 다시 하라는 안내를 먼저 보여줍니다.
+  // (이 컴포넌트는 충전 화면 정보를 받은 뒤 브라우저에서만 그려져서, 렌더링 중에 window 를 읽어도 서버/브라우저 화면이 달라지지 않습니다)
+  const [authRequestError, setAuthRequestError] = useState(() =>
+    new URLSearchParams(window.location.search).get(AUTH_EXPIRED_PARAM) === "1"
+      ? "인증 시간이 지났어요. 금액을 입력하고 처음부터 다시 진행해주세요."
+      : "",
+  );
 
   // [클라이언트 state] ⑨ [충전하기]를 눌렀는데 1,000원 단위가 아니라서 막혔는지. 금액을 바꾸면 changeChargeAmount 가 false 로 되돌립니다.
   const [isInputError, setIsInputError] = useState(false);
@@ -187,11 +188,10 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
       });
 
       // 제휴사가 붙여 준 값(ptcoOrigin 등)은 그대로 이어 붙이고, 인증 화면이 필요로 하는 값을 더합니다.
+      // 충전 금액/연동계좌 순번은 URL에 싣지 않습니다. 방금 요청으로 서버(Redis)에 저장됐고, 이후 [인증 다시 보내기]/결제는 authId 로만 처리합니다.
       const authScreenParams = pickFlowParams(new URLSearchParams(window.location.search));
       authScreenParams.set(AUTH_ID_PARAM, authResult.authId);
-      authScreenParams.set(CHARGE_AMOUNT_PARAM, String(chargeAmount));
       authScreenParams.set(PUSH_YN_PARAM, authResult.pushYn);
-      authScreenParams.set(ACNT_SEQ_PARAM, String(linkedAccount.acntSeq));
 
       router.push(`${RECHARGE_AUTH_PATH}?${authScreenParams.toString()}`);
     } catch (error) {

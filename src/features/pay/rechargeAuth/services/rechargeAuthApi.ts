@@ -4,7 +4,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/apiClient";
 import { unwrapResult, type ResultData } from "@/lib/api/resultData";
-import type { ChargeAuthStatusResult, ChargeExecuteResult } from "../types";
+import type { ChargeAuthResendResult, ChargeAuthStatusResult, ChargeExecuteResult } from "../types";
 
 export const rechargeAuthApi = {
   allKey: () => ["rechargeAuth"] as const,
@@ -17,6 +17,14 @@ export const rechargeAuthApi = {
     });
 
     return unwrapResult(response, "인증 상태를 확인하지 못했어요.");
+  },
+
+  // 인증 다시 보내기: 이전 인증 요청번호(authId)만 보냅니다. 금액/계좌순번은 서버가 Redis 에 저장해 둔 값을 씁니다.
+  // 이전 요청이 서버에서 이미 지워졌으면 status=EXPIRED 만 돌아오고, 화면이 충전하기 화면으로 돌아가 처음부터 다시 진행합니다.
+  resendChargeAuth: async (authId: string): Promise<ChargeAuthResendResult> => {
+    const response = await apiClient.post<ResultData<ChargeAuthResendResult>>("/pe/peb/chargeAuthResend.nhd", { authId });
+
+    return unwrapResult(response, "인증 요청에 실패했어요.");
   },
 
   // 충전 실행: 인증이 끝난(APPROVED) 요청번호로 충전하고 승인원장번호를 받습니다.

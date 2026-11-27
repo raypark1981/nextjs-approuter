@@ -20,6 +20,13 @@ export function useRechargeAuth(authId: string | null) {
   };
 }
 
+// 인증 다시 보내기. mutateAsync(이전 authId) → 새 인증 요청 결과(또는 status=EXPIRED)를 돌려줍니다.
+export function useResendChargeAuth() {
+  return useMutation({
+    mutationFn: rechargeAuthApi.resendChargeAuth,
+  });
+}
+
 // 충전 실행. 인증이 끝난 뒤 호출은 mutateAsync(authId) → 승인원장번호(aprvlLedgNo)를 돌려줍니다.
 export function useExecuteCharge() {
   return useMutation({
