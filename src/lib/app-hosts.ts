@@ -16,6 +16,8 @@ const DEVELOPMENT_APP_ENVS = ["local", "dev"];
 export const isDevelopmentAppEnv = APP_ENV !== undefined && DEVELOPMENT_APP_ENVS.includes(APP_ENV);
 
 interface AppHosts {
+  // 대표 호스트(서비스 첫 화면). 화면을 계속 진행할 수 없고 닫을 창도 아닐 때 보내는 곳입니다.
+  mainHost: string;
   // /etc/toss-gate 가 있는 호스트 (토스 계좌 인증 화면)
   tossGateHost: string;
   // /pay/registerAccount 가 있는 호스트 (충전계좌 관리 화면)
@@ -23,17 +25,22 @@ interface AppHosts {
 }
 
 const DEVELOPMENT_HOSTS: AppHosts = {
+  mainHost: "http://localhost:3000",
   tossGateHost: "http://localhost:3000",
   registerAccountHost: "http://localhost:3000",
 };
 
 // TODO: 실제 운영 호스트로 교체하세요. 지금은 이동 확인용 임의 값입니다. (이 주소로는 실제로 이동되지 않아도 됨)
 const PRODUCTION_HOSTS: AppHosts = {
+  mainHost: "https://www.hpoint-example.com",
   tossGateHost: "https://toss-gate.hpoint-example.com",
   registerAccountHost: "https://pay.hpoint-example.com",
 };
 
 const appHosts: AppHosts = isDevelopmentAppEnv ? DEVELOPMENT_HOSTS : PRODUCTION_HOSTS;
+
+// 대표 호스트 주소
+export const MAIN_HOST_URL = appHosts.mainHost;
 
 // 호스트 + 경로로 만든 전체 주소
 export const TOSS_GATE_URL = `${appHosts.tossGateHost}/etc/toss-gate`;

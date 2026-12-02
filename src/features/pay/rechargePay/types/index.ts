@@ -41,6 +41,8 @@ export interface ChargeInit {
   campaignList?: ChargeInitCampaign[] | null;
   // 연동계좌. 서버가 값을 안 주면(null/없음) 연동계좌가 없는 회원입니다.
   linkedAcnt?: ChargeInitLinkedAccount | null;
+  // 자동충전 설정 여부. "N"(설정 이력 없음 포함)이면 화면이 안내 팝업을 띄우고, [확인]을 누르면 충전 화면을 벗어납니다.
+  autoChrgYn: "Y" | "N";
   noticeList?: ChargeInitNotice[] | null;
 }
 

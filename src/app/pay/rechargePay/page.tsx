@@ -11,6 +11,8 @@
 // 충전 가능 금액/현재 잔액/캠페인 배너/연동계좌/유의사항은 화면이 열릴 때 서버(chargeInit.nhd, 지금은 더미)에서
 // 한 번 받아옵니다. ptcdId / ptcoChId / clientEnv / ptcoOrigin 파라미터는
 // 읽지 않고, 인증 화면으로 이동할 때 그대로 이어 붙이기만 합니다.
+// 받아온 값에서 자동충전이 설정돼 있지 않으면(autoChrgYn=N) 안내 팝업을 띄우고, [확인]을 누르면
+// 팝업/새 탭으로 열린 경우에는 창을 닫고, 그냥 페이지 이동으로 들어온 경우에는 대표 호스트로 이동합니다.
 
 import { useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -19,6 +21,7 @@ import HpointWebviewFrame from "@/components/hpoint-webview-frame";
 import { AUTH_EXPIRED_PARAM, AUTH_ID_PARAM, PUSH_YN_PARAM } from "@/lib/charge-auth-api";
 import { useChargeInit, useRequestChargeAuth } from "@/features/pay/rechargePay/hook/useRechargePay";
 import type { ChargeInit } from "@/features/pay/rechargePay/types";
+import { closePopupOrGoToMainHost } from "@/lib/leave-screen";
 import { NO_RECEIVER_NOTICE, buildResultPayload, sendResultAndClose } from "@/lib/partner-message";
 import { pickFlowParams } from "@/lib/register-account-flow";
 
@@ -77,6 +80,7 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
   const linkedAccount = chargeInit.linkedAcnt; // ⑪ 연동계좌(1순위 계좌). 없으면 null
   const campaignList = chargeInit.campaignList ?? []; // ⑥ 캠페인 배너 (여러 건이면 반복 노출)
   const noticeList = chargeInit.noticeList ?? []; // ⑭ 유의사항
+  const isAutoChargeOff = chargeInit.autoChrgYn === "N"; // 자동충전 미설정이면 안내 팝업으로 화면을 막습니다
 
   // [클라이언트 state] ⑦ 입력한 충전 금액 (원 단위 정수, 콤마 없는 순수 숫자)
   const [chargeAmount, setChargeAmount] = useState(0);
@@ -395,6 +399,35 @@ function RechargePayContent({ chargeInit }: RechargePayContentProps) {
             <button
               type="button"
               onClick={handleCloseNotice}
+              className="mt-6 w-full rounded-md bg-indigo-600 py-3 text-base font-semibold text-white"
+            >
+              확인
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 자동충전 미설정 안내 팝업. 뒤의 화면을 쓸 수 없게 닫기(X) 없이 [확인]만 두고, [확인]은 화면을 벗어납니다. */}
+      {/* 임시 확인 TODO 팝업 제목/문구는 임의로 정했습니다. 기획 문구가 있으면 바꿉니다. */}
+      {isAutoChargeOff && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="autoChargeOffTitle"
+          aria-describedby="autoChargeOffMessage"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-5"
+        >
+          <div className="w-full max-w-[460px] rounded-xl bg-white p-6 text-center">
+            <h2 id="autoChargeOffTitle" className="text-lg font-bold leading-7 text-zinc-900">
+              자동충전이 설정되어 있지 않아요
+            </h2>
+            <p id="autoChargeOffMessage" className="mt-2 text-sm leading-6 text-zinc-500">
+              자동충전을 설정한 뒤 이용해주세요.
+            </p>
+            <button
+              type="button"
+              onClick={closePopupOrGoToMainHost}
+              autoFocus
               className="mt-6 w-full rounded-md bg-indigo-600 py-3 text-base font-semibold text-white"
             >
               확인
