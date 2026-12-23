@@ -12,7 +12,7 @@ export const rechargeAuthApi = {
 
   // 호출 함수: 인증 요청번호(authId)의 현재 인증 상태를 서버에 묻습니다.
   getChargeAuthStatus: async (authId: string): Promise<ChargeAuthStatusResult> => {
-    const response = await apiClient.post<ResultData<ChargeAuthStatusResult>>("/pe/peb/chargeAuthStatus.nhd", {
+    const response = await apiClient.post<ResultData<ChargeAuthStatusResult>>("/pe/peb/chargeAuthStatus.shd", {
       authId,
     });
 
@@ -30,7 +30,7 @@ export const rechargeAuthApi = {
   // 충전 실행: 인증이 끝난(APPROVED) 요청번호로 충전하고 승인원장번호를 받습니다.
   // 서버는 같은 authId로 여러 번 불러도 충전을 한 번만 하고 같은 승인원장번호를 돌려줍니다.
   executeCharge: async (authId: string): Promise<ChargeExecuteResult> => {
-    const response = await apiClient.post<ResultData<ChargeExecuteResult>>("/pe/peb/chargeExecute.nhd", { authId });
+    const response = await apiClient.post<ResultData<ChargeExecuteResult>>("/pe/peb/chargeExecute.shd", { authId });
 
     return unwrapResult(response, "충전 처리에 실패했어요. 다시 시도해주세요.");
   },

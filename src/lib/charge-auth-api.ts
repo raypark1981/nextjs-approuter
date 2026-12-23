@@ -37,7 +37,7 @@ function getApiUrl(apiName: string): string {
     throw new Error("환경변수(NEXT_PUBLIC_JAVA_API_HOST)가 설정되지 않았습니다. .env.local을 확인해주세요.");
   }
 
-  return `${JAVA_API_HOST}${CHARGE_AUTH_API_BASE}/${apiName}.nhd`;
+  return `${JAVA_API_HOST}${CHARGE_AUTH_API_BASE}/${apiName}.shd`;
 }
 
 // [테스트용] 앱 인증 없이 승인된 것으로 처리합니다. (개발 전용)

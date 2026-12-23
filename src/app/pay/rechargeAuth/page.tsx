@@ -13,7 +13,7 @@
 // URL 파라미터: authId(인증 요청번호), ptcoOrigin 등 제휴사가 붙여 준 값(그대로 이어 붙임). 정의는 src/lib/charge-auth-api.ts 참고.
 //               충전 금액/연동계좌 순번은 URL에 없습니다. 첫 인증 요청 때 서버(Redis)에 저장돼 있고, [인증 다시 보내기]도 authId 만 보냅니다.
 //
-// 인증이 끝나면(APPROVED) 이 화면이 바로 충전 API(chargeExecute.nhd)를 부르고, 받은 승인원장번호(aprvlLedgNo)를 들고
+// 인증이 끝나면(APPROVED) 이 화면이 바로 충전 API(chargeExecute.shd)를 부르고, 받은 승인원장번호(aprvlLedgNo)를 들고
 // 충전 완료 화면(/pay/rechargePay/complete)으로 넘어갑니다. 충전 전/후 포인트 표시와 제휴사에 결과 전달은 그 화면이 합니다.
 // 충전이 실패하면 이 화면에 머물면서 [다시 시도]를 보여줍니다. (서버는 같은 인증으로 충전을 한 번만 합니다)
 

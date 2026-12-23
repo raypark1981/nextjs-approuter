@@ -66,6 +66,6 @@ export interface ChargeAuthPushResult {
   pushYn: "Y" | "N";
   // 앱 푸시 문구
   pushMessage: string;
-  // QR(바코드)로 만들 값: hpoint://chrgAuthPtnr?msg=(퍼센트 인코딩된 안내 문구)&vlidEndDtm=(만료 시각 yyyyMMddHHmmss)
+  // QR(바코드)로 만들 값: hpoint://chrgAuthPtnr?msg=(퍼센트 인코딩된 안내 문구)&vlidEndDtm=(만료 시각 yyyyMMddHHmmss)&authId=(인증 요청번호)
   qrValue: string;
 }
